@@ -1,0 +1,30 @@
+name: General feedback
+description: Share an opinion, usability observation, or general suggestion.
+title: "[Feedback]: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Flippy Clock. Keep feedback respectful and do not include personal or sensitive information. This issue will be public.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      description: What did you like, dislike, find confusing, or wish worked differently?
+    validations:
+      required: true
+  - type: dropdown
+    id: usage
+    attributes:
+      label: What do you mainly use Flippy Clock for?
+      options:
+        - Clock / desk display
+        - Countdown timer
+        - Stopwatch
+        - Focus / Pomodoro
+        - Screensaver
+        - Multiple features
+        - Other
+    validations:
+      required: false
