@@ -291,6 +291,7 @@ describe('Stopwatch & Focus engines', () => {
       longBreakMinutes: 15,
       sessionsBeforeLongBreak: 2,
       autoStartNext: false,
+      skipLongBreak: false,
     };
 
     let focus = createFocusState(config);
@@ -364,5 +365,111 @@ describe('Marathon ProgressRail calculations', () => {
     });
     expect(rail24.segments).toHaveLength(24);
     expect(rail24.compressed).toBe(true);
+    expect(rail24.valueMin).toBe(0);
+    expect(rail24.valueMax).toBe(100);
+    expect(rail24.valueNow).toBe(Math.round(((15 * 60 + 30) / (24 * 60)) * 100));
+    expect(rail24.valueText).toContain('24 hours');
+  });
+
+  it('produces valid ARIA progressbar valueMin/valueMax/valueNow/valueText across all modes', () => {
+    const timerRunning = computeMarathonRail({
+      mode: 'timer',
+      timerTotalMs: 2 * MS_PER_HOUR,
+      timerRemainingMs: 1 * MS_PER_HOUR,
+      timerStatus: 'running',
+    });
+    expect(timerRunning.valueMin).toBe(0);
+    expect(timerRunning.valueMax).toBe(100);
+    expect(timerRunning.valueNow).toBe(50);
+    expect(timerRunning.valueText).toContain('50%');
+
+    const timerIdle = computeMarathonRail({
+      mode: 'timer',
+      timerTotalMs: 2 * MS_PER_HOUR,
+      timerRemainingMs: 2 * MS_PER_HOUR,
+      timerStatus: 'idle',
+    });
+    expect(timerIdle.valueNow).toBe(0);
+
+    const sw = computeMarathonRail({
+      mode: 'stopwatch',
+      stopwatchElapsedMs: 45 * MS_PER_MINUTE,
+    });
+    expect(sw.valueMin).toBe(0);
+    expect(sw.valueMax).toBe(100);
+    expect(sw.valueNow).toBe(75);
+    expect(sw.valueText).toContain('75%');
+
+    const focus = computeMarathonRail({
+      mode: 'focus',
+      focusPhase: 'focus',
+      focusCompletedSessions: 1,
+      focusSessionsTarget: 4,
+      focusProgressRatio: 0.6,
+    });
+    expect(focus.valueMin).toBe(0);
+    expect(focus.valueMax).toBe(100);
+    expect(focus.valueNow).toBe(40);
+    expect(focus.valueText).toContain('1 of 4 focus sessions');
+  });
+
+  it('auto-starts the next Focus phase cleanly when autoStartNext is enabled', () => {
+    const config = {
+      focusMinutes: 25,
+      shortBreakMinutes: 5,
+      longBreakMinutes: 15,
+      sessionsBeforeLongBreak: 4,
+      autoStartNext: true,
+      skipLongBreak: false,
+    };
+    const startAt = 50_000;
+    const running = startFocus(createFocusState(config), startAt);
+    const completionAt = startAt + 25 * MS_PER_MINUTE;
+    const synced = syncFocusState(running, config, completionAt);
+
+    expect(synced.phaseCompleted).toBe(true);
+    expect(synced.state.phase).toBe('shortBreak');
+    expect(synced.state.status).toBe('running');
+    expect(synced.state.endTimestamp).toBe(completionAt + 5 * MS_PER_MINUTE);
+    expect(synced.state.completedSessions).toBe(1);
+  });
+
+  it('skips automatic long breaks when skipLongBreak is enabled', () => {
+    const config = {
+      focusMinutes: 25,
+      shortBreakMinutes: 5,
+      longBreakMinutes: 15,
+      sessionsBeforeLongBreak: 2,
+      autoStartNext: false,
+      skipLongBreak: true,
+    };
+
+    let focus = startFocus(createFocusState(config), 1_000);
+    const res1 = syncFocusState(focus, config, 1_000 + 25 * MS_PER_MINUTE);
+    expect(res1.state.phase).toBe('shortBreak');
+    expect(res1.state.completedSessions).toBe(1);
+
+    const focus2 = advanceFocusPhase(res1.state, config, 2_000, true);
+    const res2 = syncFocusState(focus2, config, 2_000 + 25 * MS_PER_MINUTE);
+    expect(res2.state.phase).toBe('shortBreak');
+    expect(res2.state.completedSessions).toBe(2);
+  });
+
+  it('does not increment completedSessions when manually skipping phases', () => {
+    const config = {
+      focusMinutes: 25,
+      shortBreakMinutes: 5,
+      longBreakMinutes: 15,
+      sessionsBeforeLongBreak: 4,
+      autoStartNext: false,
+      skipLongBreak: false,
+    };
+
+    let state = createFocusState(config);
+    for (let i = 0; i < 6; i++) {
+      state = advanceFocusPhase(state, config, 1_000 + i * 100, false, false);
+    }
+    expect(state.completedSessions).toBe(0);
+    expect(state.phase).toBe('focus');
   });
 });

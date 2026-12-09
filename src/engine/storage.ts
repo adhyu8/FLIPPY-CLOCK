@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     longBreakMinutes: 15,
     sessionsBeforeLongBreak: 4,
     autoStartNext: false,
+    skipLongBreak: false,
   },
   marathonConfig: {
     hourEndChime: false,
@@ -220,6 +221,10 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       autoStartNext: sanitizeBool(
         rawFocus.autoStartNext,
         DEFAULT_SETTINGS.focusConfig.autoStartNext
+      ),
+      skipLongBreak: sanitizeBool(
+        rawFocus.skipLongBreak,
+        DEFAULT_SETTINGS.focusConfig.skipLongBreak
       ),
     },
     marathonConfig: {

@@ -19,7 +19,7 @@ export const THEME_REGISTRY: Record<ThemeId, ThemeDefinition> = {
     digitGrouping: 'pair',
     showUnitLabels: false,
     showColonDividers: false,
-    fullViewportHinge: true,
+    fullViewportHinge: false,
     hasBezel: false,
   },
   minimal: {
@@ -67,7 +67,7 @@ export const THEME_REGISTRY: Record<ThemeId, ThemeDefinition> = {
     digitGrouping: 'pair',
     showUnitLabels: false,
     showColonDividers: false,
-    fullViewportHinge: true,
+    fullViewportHinge: false,
     hasBezel: false,
     FooterSlot: CustomNoteSlot,
   },

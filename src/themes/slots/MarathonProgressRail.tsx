@@ -14,6 +14,10 @@ export function MarathonProgressRail({
       style={{ opacity: model.faint ? 0.35 : 1 }}
       role="progressbar"
       aria-label={model.ariaLabel}
+      aria-valuemin={model.valueMin}
+      aria-valuemax={model.valueMax}
+      aria-valuenow={model.valueNow}
+      aria-valuetext={model.valueText}
     >
       <div
         className={`flex w-full items-start ${model.compressed ? 'gap-1' : 'gap-2'}`}

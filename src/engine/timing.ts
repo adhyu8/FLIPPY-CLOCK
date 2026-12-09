@@ -498,15 +498,23 @@ export function advanceFocusPhase(
   state: FocusState,
   config: FocusConfig,
   nowMs: number = Date.now(),
-  autoStart: boolean = config.autoStartNext
+  autoStart: boolean = config.autoStartNext,
+  countCompletion: boolean = true
 ): FocusState {
   let completedSessions = state.completedSessions;
   let nextPhase: FocusPhase;
 
   if (state.phase === 'focus') {
-    completedSessions += 1;
-    const cycleLen = Math.max(1, config.sessionsBeforeLongBreak);
-    nextPhase = completedSessions % cycleLen === 0 ? 'longBreak' : 'shortBreak';
+    if (countCompletion) {
+      completedSessions += 1;
+      const cycleLen = Math.max(1, config.sessionsBeforeLongBreak);
+      nextPhase =
+        !config.skipLongBreak && completedSessions % cycleLen === 0
+          ? 'longBreak'
+          : 'shortBreak';
+    } else {
+      nextPhase = 'shortBreak';
+    }
   } else {
     nextPhase = 'focus';
   }
@@ -569,9 +577,18 @@ export interface MarathonRailModel {
   compressed: boolean;
   faint: boolean;
   ariaLabel: string;
+  valueMin: number;
+  valueMax: number;
+  valueNow: number;
+  valueText: string;
 }
 
 const MAX_RAIL_HOURS = 10;
+
+function clampPercent(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0;
+  return Math.max(0, Math.min(100, Math.round(ratio * 100)));
+}
 
 export function computeMarathonRail(context: ThemeSlotContext): MarathonRailModel {
   const faint = Boolean(context.isScreensaver || context.mode === 'screensaver');
@@ -595,11 +612,16 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
           isCurrent: i === h24,
         });
       }
+      const pct = clampPercent((h24 + fractionalHour) / 24);
       return {
         segments,
         compressed: true,
         faint,
-        ariaLabel: `Day progress: ${h24} of 24 hours`,
+        ariaLabel: 'Day progress',
+        valueMin: 0,
+        valueMax: 100,
+        valueNow: pct,
+        valueText: `${pct}% — ${h24}h ${String(m).padStart(2, '0')}m of 24 hours`,
       };
     }
 
@@ -616,11 +638,16 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
         isCurrent: i === h12,
       });
     }
+    const pct = clampPercent((h12 + fractionalHour) / 12);
     return {
       segments,
       compressed: false,
       faint,
-      ariaLabel: `Half-day progress: ${h12} hours ${m} minutes`,
+      ariaLabel: '12-hour clock progress',
+      valueMin: 0,
+      valueMax: 100,
+      valueNow: pct,
+      valueText: `${pct}% — ${h12}h ${String(m).padStart(2, '0')}m of 12 hours`,
     };
   }
 
@@ -630,6 +657,12 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
     const totalHours = totalMs / MS_PER_HOUR;
     const remainingHours = remainingMs / MS_PER_HOUR;
     const elapsedHours = Math.max(0, totalHours - remainingHours);
+    const pct =
+      context.timerStatus === 'idle'
+        ? 0
+        : context.timerStatus === 'finished'
+          ? 100
+          : clampPercent(elapsedHours / totalHours);
 
     // For idle timer, visualize the configured hours cleanly; once running/paused/finished, show elapsed fill.
     const visualHours =
@@ -664,7 +697,11 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
         segments,
         compressed: true,
         faint,
-        ariaLabel: `Timer progress across ${totalHours.toFixed(1)} hours`,
+        ariaLabel: 'Timer progress',
+        valueMin: 0,
+        valueMax: 100,
+        valueNow: pct,
+        valueText: `${pct}% of ${totalHours.toFixed(1)} hours`,
       };
     }
 
@@ -703,7 +740,14 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
       segments,
       compressed: false,
       faint,
-      ariaLabel: `Timer duration ${totalHours.toFixed(2)} hours`,
+      ariaLabel: 'Timer progress',
+      valueMin: 0,
+      valueMax: 100,
+      valueNow: pct,
+      valueText:
+        context.timerStatus === 'idle'
+          ? `0% — ${Math.round(totalMs / MS_PER_MINUTE)} minutes configured`
+          : `${pct}% of ${totalHours >= 1 ? `${totalHours.toFixed(1)} hours` : `${Math.round(totalMs / MS_PER_MINUTE)} minutes`}`,
     };
   }
 
@@ -724,6 +768,9 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
         });
       }
       const fractionalOverflow = (elapsedHours - MAX_RAIL_HOURS) % 1;
+      const currentHourPct = clampPercent(
+        fractionalOverflow === 0 ? 1 : fractionalOverflow
+      );
       segments.push({
         id: 'sw-overflow',
         label: `+${overflowHours}h`,
@@ -736,7 +783,11 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
         segments,
         compressed: true,
         faint,
-        ariaLabel: `Stopwatch elapsed: ${elapsedHours.toFixed(1)} hours`,
+        ariaLabel: 'Stopwatch hour progress',
+        valueMin: 0,
+        valueMax: 100,
+        valueNow: currentHourPct,
+        valueText: `${elapsedHours.toFixed(1)} hours elapsed (${currentHourPct}% of current hour)`,
       };
     }
 
@@ -753,11 +804,16 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
         isCurrent: i === visibleHours - 1,
       });
     }
+    const pct = clampPercent(elapsedHours / visibleHours);
     return {
       segments,
       compressed: visibleHours > 8,
       faint,
-      ariaLabel: `Stopwatch elapsed: ${elapsedHours.toFixed(2)} hours`,
+      ariaLabel: 'Stopwatch hour progress',
+      valueMin: 0,
+      valueMax: 100,
+      valueNow: pct,
+      valueText: `${elapsedHours.toFixed(2)} of ${visibleHours} ${visibleHours === 1 ? 'hour' : 'hours'} (${pct}%)`,
     };
   }
 
@@ -784,10 +840,15 @@ export function computeMarathonRail(context: ThemeSlotContext): MarathonRailMode
     });
   }
 
+  const pct = clampPercent((completedInCycle + activeProgress) / target);
   return {
     segments,
     compressed: false,
     faint,
-    ariaLabel: `Focus sessions: ${completedInCycle} of ${target} completed`,
+    ariaLabel: 'Focus cycle progress',
+    valueMin: 0,
+    valueMax: 100,
+    valueNow: pct,
+    valueText: `${completedInCycle} of ${target} focus sessions completed (${pct}%)`,
   };
 }

@@ -24,13 +24,28 @@ export function TimepieceDisplay({
   showHinge = true,
   onCardFlip,
 }: TimepieceDisplayProps) {
-  const isThreeGroup = groups.length >= 3;
+  const isFourGroup = groups.length >= 4;
+  const isThreeGroup = groups.length === 3;
   const FooterSlot = theme.FooterSlot;
 
-  const pairSizeClass = isThreeGroup ? 'card-size-pair-3' : 'card-size-pair-2';
-  const singleSizeClass = isThreeGroup
-    ? 'card-size-single-6'
-    : 'card-size-single-4';
+  const pairSizeClass = isFourGroup
+    ? 'card-size-pair-4'
+    : isThreeGroup
+      ? 'card-size-pair-3'
+      : 'card-size-pair-2';
+  const singleSizeClass = isFourGroup
+    ? 'card-size-single-8'
+    : isThreeGroup
+      ? 'card-size-single-6'
+      : 'card-size-single-4';
+
+  const groupGapClass = theme.showColonDividers
+    ? isFourGroup
+      ? 'gap-[clamp(5px,1.2vw,18px)]'
+      : 'gap-[clamp(8px,1.8vw,22px)]'
+    : isFourGroup
+      ? 'gap-[clamp(8px,1.8vw,24px)]'
+      : 'gap-[clamp(12px,2.2vw,28px)]';
 
   const cardsRow = (
     <div className="flex flex-col items-center gap-3">
@@ -49,11 +64,7 @@ export function TimepieceDisplay({
         )}
 
         <div
-          className={`relative z-10 flex items-center justify-center ${
-            theme.showColonDividers
-              ? 'gap-[clamp(8px,1.8vw,22px)]'
-              : 'gap-[clamp(12px,2.2vw,28px)]'
-          }`}
+          className={`relative z-10 flex items-center justify-center ${groupGapClass}`}
         >
           {groups.map((group, idx) => (
             <Fragment key={group.id}>
@@ -63,11 +74,13 @@ export function TimepieceDisplay({
                   className="flex flex-col items-center justify-center gap-[clamp(14px,3.2vh,32px)]"
                 >
                   <span
-                    className="block h-[clamp(8px,1.5vh,15px)] w-[clamp(8px,1.5vh,15px)] rounded-[2px]"
+                    className={`block h-[clamp(6px,1.2vh,13px)] w-[clamp(6px,1.2vh,13px)] rounded-[2px] ${
+                      group.id === 'centis' ? 'invisible' : ''
+                    }`}
                     style={{ backgroundColor: 'var(--muted)' }}
                   />
                   <span
-                    className="block h-[clamp(8px,1.5vh,15px)] w-[clamp(8px,1.5vh,15px)] rounded-[2px]"
+                    className="block h-[clamp(6px,1.2vh,13px)] w-[clamp(6px,1.2vh,13px)] rounded-[2px]"
                     style={{ backgroundColor: 'var(--muted)' }}
                   />
                 </div>
@@ -85,7 +98,8 @@ export function TimepieceDisplay({
                       showHinge={showHinge}
                       showHingePins={theme.hasBezel}
                       flipMs={flipMs}
-                      onFlip={onCardFlip}
+                      fastFlip={group.fastFlip}
+                      onFlip={group.silent ? undefined : onCardFlip}
                       ariaLabel={
                         dIdx === 0 ? `${group.label}: ${group.value}` : undefined
                       }
@@ -101,7 +115,8 @@ export function TimepieceDisplay({
                   showHinge={showHinge}
                   showHingePins={theme.hasBezel}
                   flipMs={flipMs}
-                  onFlip={onCardFlip}
+                  fastFlip={group.fastFlip}
+                  onFlip={group.silent ? undefined : onCardFlip}
                   ariaLabel={`${group.label}: ${group.value}`}
                 />
               )}
@@ -113,17 +128,21 @@ export function TimepieceDisplay({
       {theme.showUnitLabels && (
         <div
           className={`grid w-full ${
-            groups.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'
-          } ${
-            theme.showColonDividers
-              ? 'gap-[clamp(8px,1.8vw,22px)]'
-              : 'gap-[clamp(12px,2.2vw,28px)]'
-          }`}
+            isFourGroup
+              ? 'grid-cols-4'
+              : isThreeGroup
+                ? 'grid-cols-3'
+                : 'grid-cols-2'
+          } ${groupGapClass}`}
         >
           {groups.map((group) => (
             <span
               key={`label-${group.id}`}
-              className="text-center tracking-[0.2em] uppercase select-none"
+              className={`text-center uppercase select-none ${
+                isFourGroup
+                  ? 'tracking-[0.12em] sm:tracking-[0.2em]'
+                  : 'tracking-[0.2em]'
+              }`}
               style={{
                 fontFamily: 'var(--mono-font)',
                 fontSize: '11px',

@@ -15,6 +15,8 @@ export interface FlipCardProps {
   showHingePins?: boolean;
   /** Flip animation duration in ms (matches --flip-ms for cleanup fallback) */
   flipMs?: number;
+  /** Override CSS --flip-ms locally with a fast animation for high-frequency counters */
+  fastFlip?: boolean;
   /** Optional accessible label */
   ariaLabel?: string;
   /** Optional callback triggered when a real flip starts */
@@ -29,6 +31,7 @@ export function FlipCard({
   showHinge = true,
   showHingePins = false,
   flipMs = 450,
+  fastFlip = false,
   ariaLabel,
   onFlip,
 }: FlipCardProps) {
@@ -40,8 +43,9 @@ export function FlipCard({
   const onFlipRef = useRef(onFlip);
   onFlipRef.current = onFlip;
 
-  const flipMsRef = useRef(flipMs);
-  flipMsRef.current = flipMs;
+  const effectiveFlipMs = fastFlip ? 85 : flipMs;
+  const flipMsRef = useRef(effectiveFlipMs);
+  flipMsRef.current = effectiveFlipMs;
 
   const currentValRef = useRef(value);
   const timerRef = useRef<number | null>(null);
@@ -76,7 +80,7 @@ export function FlipCard({
       setIsFlipping(false);
       setPrevValue(value);
       timerRef.current = null;
-    }, Math.max(120, flipMsRef.current + 60));
+    }, Math.max(60, flipMsRef.current + 40));
   }, [value]);
 
   useEffect(() => {
@@ -99,7 +103,7 @@ export function FlipCard({
 
   return (
     <div
-      className={`flip-card-stage ${sizeClassName}`}
+      className={`flip-card-stage ${sizeClassName}${fastFlip ? ' flip-speed-fast' : ''}`}
       aria-label={ariaLabel}
       role={ariaLabel ? 'img' : undefined}
     >

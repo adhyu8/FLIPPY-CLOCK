@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dock } from './components/Dock';
 import { SettingsDrawer } from './components/SettingsDrawer';
+import { pickAccessibleOnColor } from './engine/contrast';
 import { playFlipTick } from './engine/sound';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './engine/storage';
 import { useSessionTimers } from './hooks/useSessionTimers';
@@ -58,6 +59,7 @@ const CUSTOM_CSS_KEYS = [
   '--card-bottom',
   '--digit',
   '--accent',
+  '--on-accent',
   '--hinge',
   '--muted',
   '--card-radius',
@@ -78,6 +80,14 @@ function isEditableElement(target: EventTarget | null): boolean {
   );
 }
 
+const INTERACTIVE_SELECTOR =
+  'button, a[href], summary, input, select, textarea, [role="button"], [role="switch"], [role="tab"], [role="slider"], [role="checkbox"], [role="radio"], [role="menuitem"], [contenteditable="true"]';
+
+function isInteractiveControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest(INTERACTIVE_SELECTOR));
+}
+
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -86,6 +96,11 @@ export default function App() {
   const prevNonSaverModeRef = useRef<ModeId>(
     settings.mode === 'screensaver' ? 'clock' : settings.mode
   );
+  // Tracks whether Screensaver itself initiated browser fullscreen so we never
+  // exit fullscreen that was activated externally (e.g. via F key or browser menu).
+  const screensaverOwnedFullscreenRef = useRef(false);
+  const screensaverActiveRef = useRef(settings.mode === 'screensaver');
+  screensaverActiveRef.current = settings.mode === 'screensaver';
 
   const sessions = useSessionTimers({
     activeMode: settings.mode,
@@ -143,6 +158,7 @@ export default function App() {
       root.style.setProperty('--card-bottom', pal.card);
       root.style.setProperty('--digit', pal.digit);
       root.style.setProperty('--accent', pal.accent);
+      root.style.setProperty('--on-accent', pickAccessibleOnColor(pal.accent));
       root.style.setProperty('--hinge', pal.hinge);
       root.style.setProperty('--muted', pal.muted);
       root.style.setProperty('--card-radius', `${settings.customTheme.radius}px`);
@@ -196,12 +212,82 @@ export default function App() {
     };
   }, [settings.mode, bumpDockVisibility]);
 
+  // Clear screensaver fullscreen ownership if fullscreen ends externally
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        screensaverOwnedFullscreenRef.current = false;
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
+  const exitScreensaverOwnedFullscreen = useCallback(() => {
+    if (!screensaverOwnedFullscreenRef.current) return;
+    screensaverOwnedFullscreenRef.current = false;
+    if (document.fullscreenElement) {
+      try {
+        void document.exitFullscreen?.().catch(() => {});
+      } catch {
+        // Ignore fullscreen exit errors
+      }
+    }
+  }, []);
+
+  const selectMode = useCallback(
+    (nextMode: ModeId) => {
+      if (nextMode === 'screensaver') {
+        screensaverActiveRef.current = true;
+        setDrawerOpen(false);
+        // Request fullscreen synchronously within the user-triggered gesture
+        if (
+          !document.fullscreenElement &&
+          typeof document.documentElement.requestFullscreen === 'function'
+        ) {
+          try {
+            const req = document.documentElement.requestFullscreen();
+            if (req && typeof req.then === 'function') {
+              req
+                .then(() => {
+                  if (!screensaverActiveRef.current) {
+                    screensaverOwnedFullscreenRef.current = false;
+                    if (document.fullscreenElement) {
+                      void document.exitFullscreen?.().catch(() => {});
+                    }
+                    return;
+                  }
+                  screensaverOwnedFullscreenRef.current = true;
+                })
+                .catch(() => {
+                  screensaverOwnedFullscreenRef.current = false;
+                });
+            } else {
+              screensaverOwnedFullscreenRef.current = true;
+            }
+          } catch {
+            screensaverOwnedFullscreenRef.current = false;
+          }
+        }
+      } else {
+        screensaverActiveRef.current = false;
+        exitScreensaverOwnedFullscreen();
+      }
+      setSettings((prev) => ({ ...prev, mode: nextMode }));
+    },
+    [exitScreensaverOwnedFullscreen]
+  );
+
   const toggleFullscreen = useCallback(() => {
     try {
       if (!document.fullscreenElement) {
-        void document.documentElement.requestFullscreen?.();
+        screensaverOwnedFullscreenRef.current = false;
+        void document.documentElement.requestFullscreen?.().catch(() => {});
       } else {
-        void document.exitFullscreen?.();
+        screensaverOwnedFullscreenRef.current = false;
+        void document.exitFullscreen?.().catch(() => {});
       }
     } catch {
       // Ignore fullscreen API denials
@@ -209,20 +295,22 @@ export default function App() {
   }, []);
 
   const exitScreensaver = useCallback(() => {
+    screensaverActiveRef.current = false;
+    exitScreensaverOwnedFullscreen();
     setSettings((prev) => ({
       ...prev,
       mode: prevNonSaverModeRef.current,
     }));
-  }, []);
+  }, [exitScreensaverOwnedFullscreen]);
 
-  // Global keyboard shortcuts (disabled while typing in inputs)
+  // Global keyboard shortcuts with strict protection for interactive/editable controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isEditableElement(e.target)) return;
 
       const key = e.key.toLowerCase();
 
+      // Escape always dismisses open modals or screensaver even if focus is inside an input
       if (key === 'escape') {
         if (drawerOpen) {
           e.preventDefault();
@@ -235,13 +323,14 @@ export default function App() {
           return;
         }
         if (document.fullscreenElement) {
+          screensaverOwnedFullscreenRef.current = false;
           void document.exitFullscreen?.().catch(() => {});
         }
         return;
       }
 
-      // While modal settings drawer is open, keep keyboard interactions inside the dialog
-      if (drawerOpen) return;
+      // While modal settings drawer is open or typing in an editable field, suppress global shortcuts
+      if (drawerOpen || isEditableElement(e.target)) return;
 
       if (key === 't') {
         e.preventDefault();
@@ -262,10 +351,9 @@ export default function App() {
 
       if (key === 'm') {
         e.preventDefault();
-        setSettings((prev) => {
-          const idx = MODE_ORDER.indexOf(prev.mode);
-          return { ...prev, mode: MODE_ORDER[(idx + 1) % MODE_ORDER.length] };
-        });
+        const idx = MODE_ORDER.indexOf(settings.mode);
+        const nextMode = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
+        selectMode(nextMode);
         bumpDockVisibility();
         return;
       }
@@ -277,6 +365,8 @@ export default function App() {
       }
 
       if (e.code === 'Space') {
+        // Never hijack Space when an interactive button, tab, switch, or slider has focus
+        if (isInteractiveControl(e.target)) return;
         if (
           settings.mode === 'timer' ||
           settings.mode === 'stopwatch' ||
@@ -305,6 +395,7 @@ export default function App() {
   }, [
     drawerOpen,
     settings.mode,
+    selectMode,
     exitScreensaver,
     toggleFullscreen,
     bumpDockVisibility,
@@ -474,7 +565,7 @@ export default function App() {
             focus: sessions.focus.status === 'running',
           }}
           settingsTriggerRef={settingsTriggerRef}
-          onSelectMode={(mode) => setSettings((p) => ({ ...p, mode }))}
+          onSelectMode={selectMode}
           onToggleAppearance={() =>
             setSettings((p) => ({
               ...p,
@@ -491,6 +582,7 @@ export default function App() {
         settings={settings}
         returnFocusRef={settingsTriggerRef}
         onClose={() => setDrawerOpen(false)}
+        onSelectMode={selectMode}
         onUpdateSettings={setSettings}
         onResetDefaults={() => setSettings(DEFAULT_SETTINGS)}
       />

@@ -101,7 +101,6 @@ export function FocusMode({
       : 0;
 
   const target = Math.max(1, focusConfig.sessionsBeforeLongBreak);
-  const currentInCycle = (focus.completedSessions % target) + 1;
 
   return (
     <div className="flex w-full max-w-full flex-col items-center justify-center gap-5 px-4 py-6 pb-16">
@@ -261,18 +260,19 @@ export function FocusMode({
           </button>
         </div>
 
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-xs tabular-nums select-none"
-          style={{
-            fontFamily: 'var(--mono-font)',
-            color: 'var(--muted)',
-          }}
-        >
-          Session {currentInCycle} of {target} · {PHASE_LABELS[focus.phase]}
-          {phaseNotice ? ` · ${phaseNotice}` : ''}
-        </p>
+        {phaseNotice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-xs tabular-nums select-none"
+            style={{
+              fontFamily: 'var(--mono-font)',
+              color: 'var(--muted)',
+            }}
+          >
+            {phaseNotice}
+          </p>
+        )}
       </div>
     </div>
   );

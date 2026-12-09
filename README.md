@@ -17,12 +17,12 @@ A desktop-first mechanical split-flap clock, uncapped countdown timer, lap stopw
   - **Minimal**: Single-digit individual flaps (`IBM Plex Mono`) with crisp `HOURS` / `MINUTES` labels.
   - **Cozy**: Warm linen / espresso dark with `Fraunces` serif numerals and a quiet footer note.
   - **Retro**: Brass/walnut desk-clock bezel with contained hinge and a split-flap status strip in Stopwatch and Focus modes.
-  - **Marathon**: High-contrast long-session palette with an hour-segmented `ProgressRail` (12h/24h Clock, proportional Timer segments, growing Stopwatch segments with `+Nh` overflow beyond 10 hours) and optional hour-end chime and break reminders.
-  - **Custom**: Independent Light and Dark color pickers, typography selector, card corner radius, clock scale (70–120%), custom button text, footer note, and UI visibility toggles—never mutating built-in themes.
+  - **Marathon**: High-contrast long-session palette with an accessible (`role="progressbar"` with live `aria-valuenow` / `aria-valuetext`) hour-segmented `ProgressRail` (12h/24h Clock, proportional Timer segments, growing Stopwatch segments with `+Nh` overflow beyond 10 hours) and optional hour-end chime and break reminders.
+  - **Custom**: Independent Light and Dark color pickers with live WCAG AA contrast feedback and optional one-click accessible color suggestions, typography selector, card corner radius, clock scale (70–120%), custom button text, footer note, and UI visibility toggles—never mutating built-in themes.
 
 ## Keyboard Shortcuts
 
-All shortcuts are automatically disabled while typing inside form inputs or while the Settings drawer dialog is open (except `Esc`).
+All shortcuts are automatically disabled while typing inside form inputs or while the Settings drawer dialog is open (except `Esc`, which closes the Settings drawer even when focus is inside an input). `Space` never overrides focused buttons, switches, sliders, or other interactive controls.
 
 | Key | Action |
 | --- | --- |
@@ -43,9 +43,11 @@ src/
   types/index.ts              # Shared TypeScript interfaces for settings, modes, and themes
   engine/
     timing.ts                 # Pure timestamp-based clock, timer, stopwatch, focus, and Marathon rail logic
+    contrast.ts               # WCAG 2.1 contrast calculation, accessible --on-accent selection, and color suggestions
     storage.ts                # Versioned localStorage/sessionStorage persistence with field-level validation
     sound.ts                  # Synthesized Web Audio mechanical tick and chime feedback
-    timing.test.ts            # Unit tests for rollovers, uncapped timers, drift, laps, focus, and Marathon rail
+    timing.test.ts            # Unit tests for rollovers, uncapped timers, drift, laps, focus, and Marathon rail ARIA values
+    contrast.test.ts          # Unit tests for WCAG AA contrast checks across all built-in themes and Custom suggestions
     storage.test.ts           # Unit tests for settings sanitization, corrupted recovery, and session validators
   hooks/
     useSessionTimers.ts       # Lifted Timer, Stopwatch, and Focus state preserved across mode transitions
@@ -102,10 +104,12 @@ npm run test:watch
 ### Type check & production build
 
 ```bash
-npm run lint
+npm run typecheck
 npm run build
 npm run preview
 ```
+
+Note: `npm run lint` is kept as an alias for `tsc --noEmit` (TypeScript type checking); ESLint is not configured in this project.
 
 ## Configuration & Storage
 

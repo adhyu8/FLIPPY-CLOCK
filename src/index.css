@@ -171,7 +171,7 @@
   --card-top: #FBF3E4;
   --card-bottom: #F7ECDA;
   --digit: #4A3326;
-  --accent: #B5651D;
+  --accent: #A65B17;
   --on-accent: #FFFFFF;
   --hinge: #E3D4BE;
   --muted: #6B5544;
@@ -196,8 +196,8 @@
   --card-top: #2F231B;
   --card-bottom: #2A1F17;
   --digit: #F3E5D0;
-  --accent: #B5651D;
-  --on-accent: #FFFFFF;
+  --accent: #D48135;
+  --on-accent: #1A110A;
   --hinge: #17100B;
   --muted: #B8A28E;
   --outline: #3E2E23;
@@ -608,6 +608,11 @@ select {
   height: min(35vw, calc(clamp(104px, min(32vw, 44vh), 390px) * var(--clock-scale)));
 }
 
+.card-size-pair-4 {
+  width: min(18vw, calc(clamp(56px, min(18vw, 28vh), 235px) * var(--clock-scale)));
+  height: min(25vw, calc(clamp(76px, min(24vw, 36vh), 305px) * var(--clock-scale)));
+}
+
 .card-size-single-4 {
   width: min(21vw, calc(clamp(62px, min(19vw, 29vh), 230px) * var(--clock-scale)));
   height: min(34vw, calc(clamp(104px, min(31vw, 46vh), 380px) * var(--clock-scale)));
@@ -616,6 +621,15 @@ select {
 .card-size-single-6 {
   width: min(13.5vw, calc(clamp(40px, min(12.5vw, 22vh), 160px) * var(--clock-scale)));
   height: min(23vw, calc(clamp(76px, min(22vw, 37vh), 285px) * var(--clock-scale)));
+}
+
+.card-size-single-8 {
+  width: min(9.2vw, calc(clamp(28px, min(9vw, 18vh), 120px) * var(--clock-scale)));
+  height: min(16.5vw, calc(clamp(54px, min(16vw, 30vh), 215px) * var(--clock-scale)));
+}
+
+.flip-speed-fast {
+  --flip-ms: 85ms;
 }
 
 .card-size-mini {

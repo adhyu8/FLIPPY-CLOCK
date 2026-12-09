@@ -79,6 +79,7 @@ describe('sanitizeSettings', () => {
       longBreakMinutes: 20,
       sessionsBeforeLongBreak: 12,
       autoStartNext: true,
+      skipLongBreak: false,
     });
 
     expect(result.marathonConfig).toEqual({

@@ -1,5 +1,10 @@
 import { X } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  getContrastRatio,
+  pickAccessibleOnColor,
+  suggestAccessibleForeground,
+} from '../engine/contrast';
 import { THEME_ORDER, THEME_REGISTRY } from '../themes/registry';
 import type {
   Appearance,
@@ -15,6 +20,7 @@ interface SettingsDrawerProps {
   settings: AppSettings;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onSelectMode: (mode: ModeId) => void;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
   onResetDefaults: () => void;
 }
@@ -61,8 +67,8 @@ const THEME_PREVIEW_SWATCHES: Record<
     dark: { bg: '#0E0E0E', card: '#171717', digit: '#F2F2F2', accent: '#F2F2F2', hinge: '#0A0A0A', font: "'IBM Plex Mono', monospace" },
   },
   cozy: {
-    light: { bg: '#F1E6D3', card: '#FBF3E4', digit: '#4A3326', accent: '#B5651D', hinge: '#E3D4BE', font: "'Fraunces', serif" },
-    dark: { bg: '#211812', card: '#2D2119', digit: '#F3E5D0', accent: '#B5651D', hinge: '#17100B', font: "'Fraunces', serif" },
+    light: { bg: '#F1E6D3', card: '#FBF3E4', digit: '#4A3326', accent: '#A65B17', hinge: '#E3D4BE', font: "'Fraunces', serif" },
+    dark: { bg: '#211812', card: '#2D2119', digit: '#F3E5D0', accent: '#D48135', hinge: '#17100B', font: "'Fraunces', serif" },
   },
   retro: {
     light: { bg: '#EDE4D3', card: '#DFD2BA', digit: '#2B211A', accent: '#9C7A3C', hinge: '#B8A88E', font: "'Antonio', sans-serif" },
@@ -92,6 +98,7 @@ export function SettingsDrawer({
   settings,
   returnFocusRef,
   onClose,
+  onSelectMode,
   onUpdateSettings,
   onResetDefaults,
 }: SettingsDrawerProps) {
@@ -111,7 +118,10 @@ export function SettingsDrawer({
   useEffect(() => {
     if (open) {
       wasOpenRef.current = true;
-      closeBtnRef.current?.focus();
+      const frame = window.requestAnimationFrame(() => {
+        closeBtnRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
     } else {
       setConfirmReset(false);
       if (wasOpenRef.current) {
@@ -154,8 +164,7 @@ export function SettingsDrawer({
   const setTheme = (theme: ThemeId) =>
     onUpdateSettings((prev) => ({ ...prev, theme }));
 
-  const setMode = (mode: ModeId) =>
-    onUpdateSettings((prev) => ({ ...prev, mode }));
+  const setMode = (mode: ModeId) => onSelectMode(mode);
 
   const setAppearance = (appearance: Appearance) =>
     onUpdateSettings((prev) => ({ ...prev, appearance }));
@@ -195,8 +204,10 @@ export function SettingsDrawer({
         aria-modal={open ? 'true' : undefined}
         aria-labelledby="settings-drawer-title"
         aria-hidden={!open}
-        className={`fixed top-0 right-0 z-40 flex h-full w-[min(100vw,360px)] flex-col overflow-hidden transition-[transform,visibility] duration-200 ease-out ${
-          open ? 'visible translate-x-0' : 'invisible translate-x-full'
+        className={`fixed top-0 right-0 z-40 flex h-full w-[min(100vw,360px)] flex-col overflow-hidden ${
+          open
+            ? 'visible translate-x-0 [transition:transform_200ms_ease-out,visibility_0ms]'
+            : 'invisible translate-x-full [transition:transform_200ms_ease-out,visibility_0ms_200ms]'
         }`}
         style={{
           backgroundColor: 'var(--drawer-bg)',
@@ -594,6 +605,22 @@ export function SettingsDrawer({
                 }
               />
             </div>
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[13px]">Skip long break</span>
+              <SwitchControl
+                checked={settings.focusConfig.skipLongBreak}
+                label="Skip automatic long break after focus sessions"
+                onChange={() =>
+                  onUpdateSettings((p) => ({
+                    ...p,
+                    focusConfig: {
+                      ...p.focusConfig,
+                      skipLongBreak: !p.focusConfig.skipLongBreak,
+                    },
+                  }))
+                }
+              />
+            </div>
           </section>
 
           <hr style={{ borderColor: 'var(--drawer-border)' }} />
@@ -729,6 +756,11 @@ export function SettingsDrawer({
                 );
               })}
             </div>
+
+            <CustomContrastFeedback
+              palette={activePalette}
+              onApplySuggestion={(key, hex) => updateCustomColor(key, hex)}
+            />
 
             <div className="flex items-center justify-between gap-3">
               <label
@@ -1112,6 +1144,136 @@ function NumberField({
           fontFamily: 'var(--mono-font)',
         }}
       />
+    </div>
+  );
+}
+
+function CustomContrastFeedback({
+  palette,
+  onApplySuggestion,
+}: {
+  palette: CustomPalette;
+  onApplySuggestion: (key: keyof CustomPalette, hex: string) => void;
+}) {
+  const onAccent = pickAccessibleOnColor(palette.accent);
+  const checks: Array<{
+    id: string;
+    label: string;
+    ratio: number;
+    passes: boolean;
+    suggestKey?: keyof CustomPalette;
+    suggestion?: string;
+  }> = [
+    (() => {
+      const ratio = getContrastRatio(palette.digit, palette.card);
+      const passes = ratio >= 4.5;
+      return {
+        id: 'digit-card',
+        label: 'Digit on Card',
+        ratio,
+        passes,
+        suggestKey: 'digit' as const,
+        suggestion: passes
+          ? undefined
+          : suggestAccessibleForeground(palette.digit, palette.card, 4.5),
+      };
+    })(),
+    (() => {
+      const ratio = getContrastRatio(palette.muted, palette.bg);
+      const passes = ratio >= 4.5;
+      return {
+        id: 'muted-bg',
+        label: 'Muted on Bg',
+        ratio,
+        passes,
+        suggestKey: 'muted' as const,
+        suggestion: passes
+          ? undefined
+          : suggestAccessibleForeground(palette.muted, palette.bg, 4.5),
+      };
+    })(),
+    (() => {
+      const ratio = getContrastRatio(onAccent, palette.accent);
+      const passes = ratio >= 4.5;
+      return {
+        id: 'button-accent',
+        label: 'Button on Accent',
+        ratio,
+        passes,
+        suggestKey: 'accent' as const,
+        suggestion: passes
+          ? undefined
+          : suggestAccessibleForeground(palette.accent, onAccent, 4.5),
+      };
+    })(),
+  ];
+
+  const hasWarning = checks.some((c) => !c.passes);
+
+  return (
+    <div
+      className="space-y-2 rounded-md p-2.5"
+      style={{
+        backgroundColor: 'var(--drawer-surface)',
+        border: '1px solid var(--drawer-border)',
+      }}
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className="text-[10px] font-medium tracking-[0.06em] uppercase"
+          style={{ color: 'var(--drawer-muted)' }}
+        >
+          Contrast check (WCAG AA)
+        </span>
+        <span
+          className="text-[10px] font-medium"
+          style={{
+            color: hasWarning ? 'var(--accent)' : 'var(--drawer-muted)',
+          }}
+        >
+          {hasWarning ? 'Low contrast detected' : 'All pass'}
+        </span>
+      </div>
+
+      <div className="space-y-1.5">
+        {checks.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-center justify-between gap-2 text-[11px]"
+          >
+            <span style={{ color: 'var(--drawer-text)' }}>{item.label}</span>
+            <div className="flex items-center gap-2">
+              <span
+                className="tabular-nums"
+                style={{
+                  fontFamily: 'var(--mono-font)',
+                  color: item.passes ? 'var(--drawer-muted)' : 'var(--accent)',
+                }}
+              >
+                {item.ratio.toFixed(1)}:1 · {item.passes ? 'AA' : 'Low'}
+              </span>
+              {!item.passes && item.suggestKey && item.suggestion && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onApplySuggestion(item.suggestKey!, item.suggestion!)
+                  }
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-80"
+                  style={{
+                    backgroundColor: 'var(--drawer-bg)',
+                    color: 'var(--drawer-text)',
+                    border: '1px solid var(--drawer-border)',
+                    fontFamily: 'var(--mono-font)',
+                  }}
+                >
+                  Use {item.suggestion}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

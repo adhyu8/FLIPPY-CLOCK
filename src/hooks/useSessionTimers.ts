@@ -51,8 +51,10 @@ interface UseSessionTimersParams {
 
 /**
  * Shared session-level timing hook lifted above mode views.
- * Prevents mode switching from resetting active Timer, Stopwatch, or Focus sessions,
- * uses timestamp-based scheduling (zero 60fps RAF churn), and cleans up every interval.
+ * - Preserves active Timer, Stopwatch, and Focus sessions across mode switches.
+ * - Uses timestamp-based calculations (zero 60fps RAF churn, zero drift).
+ * - Keeps all React state updaters strictly pure; completion sounds and notices
+ *   execute once via transition guards outside state updaters (Strict Mode safe).
  */
 export function useSessionTimers({
   activeMode,
@@ -62,7 +64,9 @@ export function useSessionTimers({
 }: UseSessionTimersParams) {
   const [timer, setTimer] = useState<TimerState>(() => {
     const saved = loadPersistedTimer();
-    return saved ? syncTimerState(saved, Date.now()) : createTimerState(25 * MS_PER_MINUTE);
+    return saved
+      ? syncTimerState(saved, Date.now())
+      : createTimerState(25 * MS_PER_MINUTE);
   });
 
   const [stopwatch, setStopwatch] = useState<StopwatchState>(() => {
@@ -82,15 +86,26 @@ export function useSessionTimers({
   const [stopwatchBreakNotice, setStopwatchBreakNotice] = useState<string | null>(null);
   const [focusPhaseNotice, setFocusPhaseNotice] = useState<string | null>(null);
 
+  // Refs synced to latest session state so ticks evaluate transitions cleanly
+  // outside React state updaters (no side effects inside updaters).
+  const timerRef = useRef(timer);
+  timerRef.current = timer;
+
+  const stopwatchRef = useRef(stopwatch);
+  stopwatchRef.current = stopwatch;
+
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+
+  // Transition & alert deduplication guards
   const timerPrevStatusRef = useRef(timer.status);
+  const lastHandledFocusEndRef = useRef<number | null>(null);
   const timerHourRef = useRef(0);
   const timerBreakRef = useRef(0);
   const swHourRef = useRef(0);
   const swBreakRef = useRef(0);
-  const stopwatchRef = useRef(stopwatch);
-  stopwatchRef.current = stopwatch;
 
-  // Persist states cleanly
+  // Persist session states
   useEffect(() => {
     savePersistedTimer(timer);
   }, [timer]);
@@ -122,7 +137,7 @@ export function useSessionTimers({
     focusConfig,
   ]);
 
-  // Play finish tone once on Timer completion (even if user switched modes)
+  // Play finish tone once on Timer completion (works even if user switched modes)
   useEffect(() => {
     if (timerPrevStatusRef.current !== 'finished' && timer.status === 'finished') {
       if (soundEnabled) playFinishTone();
@@ -133,7 +148,7 @@ export function useSessionTimers({
   const anyRunning =
     timer.status === 'running' || stopwatch.running || focus.status === 'running';
 
-  // Single unified display-refresh ticker (50ms only when Stopwatch is actively displayed & running; 200ms otherwise)
+  // Unified timestamp-driven UI refresh loop (50ms only when Stopwatch is visible & running; 200ms otherwise)
   useEffect(() => {
     if (!anyRunning) return;
 
@@ -144,37 +159,41 @@ export function useSessionTimers({
       const now = Date.now();
       setNowMs(now);
 
-      // Sync Timer
-      if (timer.status === 'running') {
-        setTimer((current) => {
-          const synced = syncTimerState(current, now);
-          const rem = getTimerRemainingMs(synced, now);
-          const elapsed = Math.max(0, synced.totalMs - rem);
+      // 1. Timer sync & Marathon alerts (pure transition evaluated outside updater)
+      const currentTimer = timerRef.current;
+      if (currentTimer.status === 'running') {
+        const synced = syncTimerState(currentTimer, now);
+        const rem = getTimerRemainingMs(synced, now);
+        const elapsed = Math.max(0, synced.totalMs - rem);
 
-          const elapsedHours = Math.floor(elapsed / MS_PER_HOUR);
-          if (marathonConfig.hourEndChime && elapsedHours > timerHourRef.current) {
-            timerHourRef.current = elapsedHours;
-            if (soundEnabled) playSubtleChime(440);
-          }
+        const elapsedHours = Math.floor(elapsed / MS_PER_HOUR);
+        if (marathonConfig.hourEndChime && elapsedHours > timerHourRef.current) {
+          timerHourRef.current = elapsedHours;
+          if (soundEnabled) playSubtleChime(440);
+        }
 
-          if (marathonConfig.breakReminderMinutes > 0) {
-            const intervalMs = marathonConfig.breakReminderMinutes * MS_PER_MINUTE;
-            const count = Math.floor(elapsed / intervalMs);
-            if (count > timerBreakRef.current) {
-              timerBreakRef.current = count;
-              setTimerBreakNotice(
-                `${marathonConfig.breakReminderMinutes * count}m elapsed. Consider a brief break.`
-              );
-              if (soundEnabled) playSubtleChime(392);
-            }
+        if (marathonConfig.breakReminderMinutes > 0) {
+          const intervalMs = marathonConfig.breakReminderMinutes * MS_PER_MINUTE;
+          const count = Math.floor(elapsed / intervalMs);
+          if (count > timerBreakRef.current) {
+            timerBreakRef.current = count;
+            setTimerBreakNotice(
+              `${marathonConfig.breakReminderMinutes * count}m elapsed. Consider a brief break.`
+            );
+            if (soundEnabled) playSubtleChime(392);
           }
-          return synced;
-        });
+        }
+
+        if (synced !== currentTimer) {
+          timerRef.current = synced;
+          setTimer(synced);
+        }
       }
 
-      // Check Stopwatch Marathon alerts without recreating interval on lap
-      if (stopwatchRef.current.running) {
-        const elapsed = getStopwatchElapsedMs(stopwatchRef.current, now);
+      // 2. Stopwatch Marathon alerts (without recreating interval on lap)
+      const currentSw = stopwatchRef.current;
+      if (currentSw.running) {
+        const elapsed = getStopwatchElapsedMs(currentSw, now);
         const elapsedHours = Math.floor(elapsed / MS_PER_HOUR);
         if (marathonConfig.hourEndChime && elapsedHours > swHourRef.current) {
           swHourRef.current = elapsedHours;
@@ -193,20 +212,22 @@ export function useSessionTimers({
         }
       }
 
-      // Sync Focus
-      if (focus.status === 'running') {
-        setFocus((current) => {
-          const result = syncFocusState(current, focusConfig, now);
-          if (result.phaseCompleted) {
-            if (soundEnabled) playFinishTone();
-            setFocusPhaseNotice(
-              focusConfig.autoStartNext
-                ? `Started ${PHASE_LABELS[result.state.phase].toLowerCase()}.`
-                : `${PHASE_LABELS[result.state.phase]} ready.`
-            );
-          }
-          return result.state;
-        });
+      // 3. Focus completion & phase transition (strictly guarded against duplicate handling)
+      const currentFocus = focusRef.current;
+      if (currentFocus.status === 'running' && currentFocus.endTimestamp !== null) {
+        const completedEndTs = currentFocus.endTimestamp;
+        const result = syncFocusState(currentFocus, focusConfig, now);
+        if (result.phaseCompleted && lastHandledFocusEndRef.current !== completedEndTs) {
+          lastHandledFocusEndRef.current = completedEndTs;
+          focusRef.current = result.state;
+          setFocus(result.state);
+          if (soundEnabled) playFinishTone();
+          setFocusPhaseNotice(
+            focusConfig.autoStartNext
+              ? `Started ${PHASE_LABELS[result.state.phase].toLowerCase()}.`
+              : `${PHASE_LABELS[result.state.phase]} ready.`
+          );
+        }
       }
     };
 
@@ -234,103 +255,134 @@ export function useSessionTimers({
     soundEnabled,
   ]);
 
-  /* ---- Timer actions ---- */
+  /* ---- Timer actions (pure updaters) ---- */
   const setTimerDuration = useCallback((totalMs: number) => {
     setTimerBreakNotice(null);
     timerHourRef.current = 0;
     timerBreakRef.current = 0;
-    setTimer(createTimerState(totalMs));
+    const next = createTimerState(totalMs);
+    timerRef.current = next;
+    setTimer(next);
   }, []);
 
   const toggleTimer = useCallback(() => {
     const now = Date.now();
     setNowMs(now);
     setTimerBreakNotice(null);
-    setTimer((current) => {
-      if (current.status === 'running') return pauseTimer(current, now);
-      if (current.status === 'paused') return resumeTimer(current, now);
+    const current = timerRef.current;
+    let next: TimerState;
+    if (current.status === 'running') {
+      next = pauseTimer(current, now);
+    } else if (current.status === 'paused') {
+      next = resumeTimer(current, now);
+    } else {
       timerHourRef.current = 0;
       timerBreakRef.current = 0;
-      return startTimer(current, now);
-    });
+      next = startTimer(current, now);
+    }
+    timerRef.current = next;
+    setTimer(next);
   }, []);
 
   const resetTimerSession = useCallback(() => {
     setTimerBreakNotice(null);
     timerHourRef.current = 0;
     timerBreakRef.current = 0;
-    setTimer((current) => resetTimer(current));
+    const next = resetTimer(timerRef.current);
+    timerRef.current = next;
+    setTimer(next);
   }, []);
 
-  /* ---- Stopwatch actions ---- */
+  /* ---- Stopwatch actions (pure updaters) ---- */
   const toggleStopwatch = useCallback(() => {
     const now = Date.now();
     setNowMs(now);
-    setStopwatch((current) =>
-      current.running ? pauseStopwatch(current, now) : startStopwatch(current, now)
-    );
+    const current = stopwatchRef.current;
+    const next = current.running
+      ? pauseStopwatch(current, now)
+      : startStopwatch(current, now);
+    stopwatchRef.current = next;
+    setStopwatch(next);
   }, []);
 
   const lapStopwatch = useCallback(() => {
     const now = Date.now();
     setNowMs(now);
-    setStopwatch((current) => recordStopwatchLap(current, now));
+    const next = recordStopwatchLap(stopwatchRef.current, now);
+    stopwatchRef.current = next;
+    setStopwatch(next);
   }, []);
 
   const resetStopwatchSession = useCallback(() => {
     swHourRef.current = 0;
     swBreakRef.current = 0;
     setStopwatchBreakNotice(null);
-    setStopwatch(resetStopwatch());
+    const next = resetStopwatch();
+    stopwatchRef.current = next;
+    setStopwatch(next);
   }, []);
 
-  /* ---- Focus actions ---- */
+  /* ---- Focus actions (pure updaters) ---- */
   const toggleFocus = useCallback(() => {
     const now = Date.now();
     setNowMs(now);
     setFocusPhaseNotice(null);
-    setFocus((current) =>
+    const current = focusRef.current;
+    const next =
       current.status === 'running'
         ? pauseFocus(current, now)
-        : startFocus(current, now)
-    );
+        : startFocus(current, now);
+    focusRef.current = next;
+    setFocus(next);
   }, []);
 
   const resetFocusPhase = useCallback(() => {
     setFocusPhaseNotice(null);
-    setFocus((current) => {
-      const total = getPhaseDurationMs(current.phase, focusConfig);
-      return {
-        ...current,
-        status: 'idle',
-        totalMs: total,
-        endTimestamp: null,
-        pausedRemainingMs: total,
-      };
-    });
+    lastHandledFocusEndRef.current = null;
+    const current = focusRef.current;
+    const total = getPhaseDurationMs(current.phase, focusConfig);
+    const next: FocusState = {
+      ...current,
+      status: 'idle',
+      totalMs: total,
+      endTimestamp: null,
+      pausedRemainingMs: total,
+    };
+    focusRef.current = next;
+    setFocus(next);
   }, [focusConfig]);
 
   const selectFocusPhase = useCallback(
     (phase: FocusPhase) => {
       setFocusPhaseNotice(null);
+      lastHandledFocusEndRef.current = null;
       const total = getPhaseDurationMs(phase, focusConfig);
-      setFocus((current) => ({
-        ...current,
+      const next: FocusState = {
+        ...focusRef.current,
         phase,
         status: 'idle',
         totalMs: total,
         endTimestamp: null,
         pausedRemainingMs: total,
-      }));
+      };
+      focusRef.current = next;
+      setFocus(next);
     },
     [focusConfig]
   );
 
   const skipFocusPhase = useCallback(() => {
     setFocusPhaseNotice(null);
-    setFocus((current) =>
-      advanceFocusPhase(current, focusConfig, Date.now(), false)
+    lastHandledFocusEndRef.current = null;
+    const next = advanceFocusPhase(
+      focusRef.current,
+      focusConfig,
+      Date.now(),
+      false,
+      false
     );
+    focusRef.current = next;
+    setFocus(next);
   }, [focusConfig]);
 
   return {

@@ -1,13 +1,11 @@
-import { Plus, RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { TimepieceDisplay } from '../components/TimepieceDisplay';
 import {
-  formatMinutesConversion,
   formatTimerDisplay,
   getTimerRemainingMs,
   MS_PER_MINUTE,
   parseHmsInput,
-  parseMinutesInput,
   type TimerState,
 } from '../engine/timing';
 import type { ThemeDefinition, TimeGroup } from '../types';
@@ -51,7 +49,6 @@ export function TimerMode({
   flipMs,
   showHinge,
   userPresets,
-  onAddPreset,
   onRemovePreset,
   customNote,
   startButtonLabel = 'Start',
@@ -60,18 +57,19 @@ export function TimerMode({
   onCardFlip,
   registerActions,
 }: TimerModeProps) {
-  const [entryMode, setEntryMode] = useState<'minutes' | 'hms'>('minutes');
-  const [minutesInput, setMinutesInput] = useState(() =>
-    String(Math.round(timer.totalMs / MS_PER_MINUTE))
-  );
+  const initialTotalSec = Math.round(timer.totalMs / 1000);
+  const initialHours = Math.floor(initialTotalSec / 3600);
+  const initialMinutes = Math.floor((initialTotalSec % 3600) / 60);
+  const initialSeconds = initialTotalSec % 60;
+
   const [hmsHours, setHmsHours] = useState(() =>
-    String(Math.floor(timer.totalMs / 3_600_000))
+    initialHours > 0 ? String(initialHours) : ''
   );
   const [hmsMinutes, setHmsMinutes] = useState(() =>
-    String(Math.floor((timer.totalMs % 3_600_000) / MS_PER_MINUTE))
+    initialMinutes > 0 ? String(initialMinutes) : ''
   );
   const [hmsSeconds, setHmsSeconds] = useState(() =>
-    String(Math.floor((timer.totalMs % MS_PER_MINUTE) / 1000))
+    initialSeconds > 0 ? String(initialSeconds) : ''
   );
   const [inputError, setInputError] = useState<string | null>(null);
   const [pendingPreset, setPendingPreset] = useState<number | null>(null);
@@ -84,18 +82,25 @@ export function TimerMode({
     }
   }, [isActiveSession]);
 
+  const syncFieldsFromMs = useCallback((totalMs: number) => {
+    const totalSec = Math.max(0, Math.round(totalMs / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    setHmsHours(h > 0 ? String(h) : '');
+    setHmsMinutes(m > 0 ? String(m) : '');
+    setHmsSeconds(s > 0 ? String(s) : '');
+  }, []);
+
   const applyPresetImmediately = useCallback(
     (minutes: number) => {
+      const totalMs = minutes * MS_PER_MINUTE;
       setPendingPreset(null);
       setInputError(null);
-      setMinutesInput(String(minutes));
-      const totalSec = Math.round(minutes * 60);
-      setHmsHours(String(Math.floor(totalSec / 3600)));
-      setHmsMinutes(String(Math.floor((totalSec % 3600) / 60)));
-      setHmsSeconds(String(totalSec % 60));
-      onSetDuration(minutes * MS_PER_MINUTE);
+      syncFieldsFromMs(totalMs);
+      onSetDuration(totalMs);
     },
-    [onSetDuration]
+    [onSetDuration, syncFieldsFromMs]
   );
 
   const handleSelectPreset = useCallback(
@@ -110,29 +115,17 @@ export function TimerMode({
     [timer.status, applyPresetImmediately]
   );
 
-  const handleApplyMinutes = useCallback(() => {
-    const parsed = parseMinutesInput(minutesInput);
-    if (!parsed.valid) {
-      setInputError(parsed.error ?? 'Enter a positive duration.');
-      return;
-    }
-    setPendingPreset(null);
-    setInputError(null);
-    onSetDuration(parsed.totalMs);
-  }, [minutesInput, onSetDuration]);
-
   const handleApplyHms = useCallback(() => {
     const parsed = parseHmsInput(hmsHours, hmsMinutes, hmsSeconds);
     if (!parsed.valid) {
       setInputError(parsed.error ?? 'Enter a positive duration.');
       return;
     }
-    const mins = parsed.totalMs / MS_PER_MINUTE;
-    setMinutesInput(Number.isInteger(mins) ? String(mins) : mins.toFixed(2));
     setPendingPreset(null);
     setInputError(null);
+    syncFieldsFromMs(parsed.totalMs);
     onSetDuration(parsed.totalMs);
-  }, [hmsHours, hmsMinutes, hmsSeconds, onSetDuration]);
+  }, [hmsHours, hmsMinutes, hmsSeconds, onSetDuration, syncFieldsFromMs]);
 
   useEffect(() => {
     registerActions({
@@ -163,11 +156,6 @@ export function TimerMode({
           { id: 'seconds', value: display.seconds, label: 'Seconds' },
         ];
 
-  const parsedPreview = parseMinutesInput(minutesInput);
-  const liveConversion = parsedPreview.valid
-    ? formatMinutesConversion(parsedPreview.minutes)
-    : '';
-
   const activePresetMinutes =
     timer.status === 'idle' ? timer.totalMs / MS_PER_MINUTE : null;
 
@@ -177,11 +165,6 @@ export function TimerMode({
       : timer.status === 'paused'
         ? 'Resume'
         : startButtonLabel.trim() || 'Start';
-
-  const canSavePreset =
-    parsedPreview.valid &&
-    !BUILTIN_PRESETS.includes(parsedPreview.minutes) &&
-    !userPresets.includes(parsedPreview.minutes);
 
   return (
     <div className="flex w-full max-w-full flex-col items-center justify-center gap-5 px-4 py-6 pb-16">
@@ -334,285 +317,246 @@ export function TimerMode({
             </div>
           )}
 
-          {showPresets && (
-            <div
-              className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1"
-              aria-label="Timer presets in minutes"
+          {(showPresets || timer.status !== 'running') && (
+            <section
+              aria-labelledby="timer-duration-heading"
+              className="mt-1 flex w-full max-w-[460px] flex-col items-center gap-3.5"
             >
-              {BUILTIN_PRESETS.map((min) => {
-                const isActive = activePresetMinutes === min;
-                const isPending = pendingPreset === min;
-                return (
-                  <button
-                    key={min}
-                    type="button"
-                    onClick={() => handleSelectPreset(min)}
-                    aria-pressed={isActive}
-                    className="cursor-pointer px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors"
-                    style={{
-                      color:
-                        isActive || isPending ? 'var(--digit)' : 'var(--muted)',
-                      borderBottom:
-                        isActive || isPending
-                          ? '2px solid var(--accent)'
-                          : '2px solid transparent',
-                      opacity: isActiveSession && !isPending ? 0.65 : 1,
-                    }}
-                  >
-                    {min}m
-                  </button>
-                );
-              })}
+              <h2
+                id="timer-duration-heading"
+                className="text-xs font-medium tracking-[0.02em] select-none"
+                style={{ color: 'var(--muted)' }}
+              >
+                Choose duration
+              </h2>
 
-              {userPresets.map((min) => {
-                const isActive = activePresetMinutes === min;
-                const isPending = pendingPreset === min;
-                return (
-                  <span
-                    key={`u-${min}`}
-                    className="inline-flex items-center gap-0.5"
+              {showPresets && (
+                <div className="flex w-full flex-col items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Timer presets in minutes"
+                    className="grid grid-cols-4 justify-items-center gap-1 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-1.5"
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPreset(min)}
-                      aria-pressed={isActive}
-                      className="cursor-pointer py-1.5 pl-2.5 pr-0.5 text-xs font-medium tabular-nums transition-colors"
-                      style={{
-                        color:
-                          isActive || isPending
-                            ? 'var(--digit)'
-                            : 'var(--muted)',
-                        borderBottom:
-                          isActive || isPending
-                            ? '2px solid var(--accent)'
-                            : '2px solid transparent',
-                        opacity: isActiveSession && !isPending ? 0.65 : 1,
-                      }}
-                    >
-                      {min}m
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRemovePreset(min)}
-                      aria-label={`Remove ${min} minute preset`}
-                      className="cursor-pointer p-1 opacity-60 transition-opacity hover:opacity-100"
-                      style={{ color: 'var(--muted)' }}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          )}
+                    {BUILTIN_PRESETS.map((min) => {
+                      const isActive = activePresetMinutes === min;
+                      const isPending = pendingPreset === min;
+                      const highlighted = isActive || isPending;
+                      return (
+                        <button
+                          key={min}
+                          type="button"
+                          onClick={() => handleSelectPreset(min)}
+                          aria-pressed={isActive}
+                          className="min-h-[34px] min-w-[44px] cursor-pointer rounded-full px-3 py-1.5 text-center text-xs whitespace-nowrap tabular-nums transition-all duration-150 hover:opacity-100"
+                          style={{
+                            backgroundColor: highlighted
+                              ? 'color-mix(in srgb, var(--accent) 15%, var(--card))'
+                              : 'transparent',
+                            color: highlighted
+                              ? 'var(--digit)'
+                              : 'var(--muted)',
+                            fontWeight: highlighted ? 600 : 500,
+                            opacity:
+                              isActiveSession && !isPending
+                                ? 0.65
+                                : highlighted
+                                  ? 1
+                                  : 0.86,
+                          }}
+                        >
+                          {min}m
+                        </button>
+                      );
+                    })}
+                  </div>
 
-          {/* Uncapped Minutes-first / H:M:S custom duration entry */}
-          {timer.status !== 'running' && (
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-                <div
-                  className="flex items-center gap-1 pr-1"
-                  role="tablist"
-                  aria-label="Duration input format"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={entryMode === 'minutes'}
-                    onClick={() => {
-                      setEntryMode('minutes');
-                      setInputError(null);
-                    }}
-                    className="cursor-pointer px-1.5 py-1 transition-colors"
-                    style={{
-                      color:
-                        entryMode === 'minutes'
-                          ? 'var(--digit)'
-                          : 'var(--muted)',
-                      borderBottom:
-                        entryMode === 'minutes'
-                          ? '1.5px solid var(--accent)'
-                          : '1.5px solid transparent',
-                    }}
-                  >
-                    Minutes
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={entryMode === 'hms'}
-                    onClick={() => {
-                      setEntryMode('hms');
-                      setInputError(null);
-                    }}
-                    className="cursor-pointer px-1.5 py-1 transition-colors"
-                    style={{
-                      color:
-                        entryMode === 'hms' ? 'var(--digit)' : 'var(--muted)',
-                      borderBottom:
-                        entryMode === 'hms'
-                          ? '1.5px solid var(--accent)'
-                          : '1.5px solid transparent',
-                    }}
-                  >
-                    H:M:S
-                  </button>
+                  {userPresets.length > 0 && (
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-1.5"
+                      aria-label="Saved presets"
+                    >
+                      {userPresets.map((min) => {
+                        const isActive = activePresetMinutes === min;
+                        const isPending = pendingPreset === min;
+                        const highlighted = isActive || isPending;
+                        return (
+                          <span
+                            key={`u-${min}`}
+                            className="inline-flex items-center rounded-full pl-1"
+                            style={{
+                              backgroundColor: highlighted
+                                ? 'color-mix(in srgb, var(--accent) 15%, var(--card))'
+                                : 'transparent',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectPreset(min)}
+                              aria-pressed={isActive}
+                              className="min-h-[30px] cursor-pointer px-2 py-1 text-xs tabular-nums transition-colors"
+                              style={{
+                                color: highlighted
+                                  ? 'var(--digit)'
+                                  : 'var(--muted)',
+                                fontWeight: highlighted ? 600 : 500,
+                              }}
+                            >
+                              {min}m
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemovePreset(min)}
+                              aria-label={`Remove ${min} minute preset`}
+                              className="cursor-pointer p-1.5 opacity-60 transition-opacity hover:opacity-100"
+                              style={{ color: 'var(--muted)' }}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
+              )}
 
-                {entryMode === 'minutes' ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleApplyMinutes();
-                    }}
-                    className="flex items-center gap-2"
-                  >
-                    <label htmlFor="timer-min-input" className="sr-only">
-                      Minutes
-                    </label>
-                    <input
-                      id="timer-min-input"
-                      type="text"
-                      inputMode="decimal"
-                      value={minutesInput}
-                      onChange={(e) => {
-                        setMinutesInput(e.target.value);
-                        setInputError(null);
-                      }}
-                      placeholder="600"
-                      className="w-20 bg-transparent px-1.5 py-1 text-center tabular-nums"
-                      style={{
-                        color: 'var(--digit)',
-                        borderBottom: '1px solid var(--outline)',
-                        fontFamily: 'var(--mono-font)',
-                      }}
-                    />
-                    <span style={{ color: 'var(--muted)' }}>min</span>
-                    <button
-                      type="submit"
-                      className="cursor-pointer rounded-md px-2.5 py-1 font-medium transition-opacity hover:opacity-80"
-                      style={{
-                        color: 'var(--digit)',
-                        border: '1px solid var(--outline)',
-                      }}
-                    >
-                      Set
-                    </button>
-                    {canSavePreset && (
-                      <button
-                        type="button"
-                        onClick={() => onAddPreset(parsedPreview.minutes)}
-                        title="Save preset"
-                        className="inline-flex cursor-pointer items-center gap-1 px-2 py-1 transition-opacity hover:opacity-80"
-                        style={{ color: 'var(--muted)' }}
-                      >
-                        <Plus className="h-3 w-3" />
-                        Save
-                      </button>
-                    )}
-                  </form>
-                ) : (
+              {timer.status !== 'running' && (
+                <div className="flex flex-col items-center gap-2 pt-0.5">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       handleApplyHms();
                     }}
-                    className="flex items-center gap-1.5"
+                    aria-label="Custom duration"
+                    className="flex items-start justify-center gap-3.5 sm:gap-4"
                   >
-                    <label htmlFor="hms-h" className="sr-only">
-                      Hours
-                    </label>
-                    <input
-                      id="hms-h"
-                      type="text"
-                      inputMode="numeric"
-                      value={hmsHours}
-                      onChange={(e) => {
-                        setHmsHours(e.target.value);
-                        setInputError(null);
-                      }}
-                      className="w-14 bg-transparent px-1 py-1 text-center tabular-nums"
-                      style={{
-                        color: 'var(--digit)',
-                        borderBottom: '1px solid var(--outline)',
-                        fontFamily: 'var(--mono-font)',
-                      }}
-                      aria-label="Hours"
-                    />
-                    <span style={{ color: 'var(--muted)' }}>h</span>
-                    <input
-                      id="hms-m"
-                      type="text"
-                      inputMode="numeric"
-                      value={hmsMinutes}
-                      onChange={(e) => {
-                        setHmsMinutes(e.target.value);
-                        setInputError(null);
-                      }}
-                      className="w-12 bg-transparent px-1 py-1 text-center tabular-nums"
-                      style={{
-                        color: 'var(--digit)',
-                        borderBottom: '1px solid var(--outline)',
-                        fontFamily: 'var(--mono-font)',
-                      }}
-                      aria-label="Minutes"
-                    />
-                    <span style={{ color: 'var(--muted)' }}>m</span>
-                    <input
-                      id="hms-s"
-                      type="text"
-                      inputMode="numeric"
-                      value={hmsSeconds}
-                      onChange={(e) => {
-                        setHmsSeconds(e.target.value);
-                        setInputError(null);
-                      }}
-                      className="w-12 bg-transparent px-1 py-1 text-center tabular-nums"
-                      style={{
-                        color: 'var(--digit)',
-                        borderBottom: '1px solid var(--outline)',
-                        fontFamily: 'var(--mono-font)',
-                      }}
-                      aria-label="Seconds"
-                    />
-                    <span style={{ color: 'var(--muted)' }}>s</span>
+                    <div className="flex items-start gap-1.5 sm:gap-2">
+                      <div className="flex flex-col items-center gap-1">
+                        <input
+                          id="hms-h"
+                          type="text"
+                          inputMode="numeric"
+                          value={hmsHours}
+                          onChange={(e) => {
+                            setHmsHours(e.target.value);
+                            setInputError(null);
+                          }}
+                          placeholder="00"
+                          aria-label="Hours"
+                          className="h-8 w-11 rounded-[4px] bg-transparent text-center text-[15px] font-medium tabular-nums transition-colors sm:w-12"
+                          style={{
+                            color: 'var(--digit)',
+                            borderBottom: '1.5px solid var(--outline)',
+                            fontFamily: 'var(--mono-font)',
+                          }}
+                        />
+                        <label
+                          htmlFor="hms-h"
+                          className="cursor-pointer text-[10px] font-medium tracking-[0.04em] select-none"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          hr
+                        </label>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        className="pt-1 text-sm font-medium select-none"
+                        style={{ color: 'var(--muted)', opacity: 0.45 }}
+                      >
+                        :
+                      </span>
+
+                      <div className="flex flex-col items-center gap-1">
+                        <input
+                          id="hms-m"
+                          type="text"
+                          inputMode="numeric"
+                          value={hmsMinutes}
+                          onChange={(e) => {
+                            setHmsMinutes(e.target.value);
+                            setInputError(null);
+                          }}
+                          placeholder="00"
+                          aria-label="Minutes"
+                          className="h-8 w-11 rounded-[4px] bg-transparent text-center text-[15px] font-medium tabular-nums transition-colors sm:w-12"
+                          style={{
+                            color: 'var(--digit)',
+                            borderBottom: '1.5px solid var(--outline)',
+                            fontFamily: 'var(--mono-font)',
+                          }}
+                        />
+                        <label
+                          htmlFor="hms-m"
+                          className="cursor-pointer text-[10px] font-medium tracking-[0.04em] select-none"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          min
+                        </label>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        className="pt-1 text-sm font-medium select-none"
+                        style={{ color: 'var(--muted)', opacity: 0.45 }}
+                      >
+                        :
+                      </span>
+
+                      <div className="flex flex-col items-center gap-1">
+                        <input
+                          id="hms-s"
+                          type="text"
+                          inputMode="numeric"
+                          value={hmsSeconds}
+                          onChange={(e) => {
+                            setHmsSeconds(e.target.value);
+                            setInputError(null);
+                          }}
+                          placeholder="00"
+                          aria-label="Seconds"
+                          className="h-8 w-11 rounded-[4px] bg-transparent text-center text-[15px] font-medium tabular-nums transition-colors sm:w-12"
+                          style={{
+                            color: 'var(--digit)',
+                            borderBottom: '1.5px solid var(--outline)',
+                            fontFamily: 'var(--mono-font)',
+                          }}
+                        />
+                        <label
+                          htmlFor="hms-s"
+                          className="cursor-pointer text-[10px] font-medium tracking-[0.04em] select-none"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          sec
+                        </label>
+                      </div>
+                    </div>
+
                     <button
                       type="submit"
-                      className="ml-1 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-opacity hover:opacity-80"
+                      className="mt-0.5 min-h-[32px] shrink-0 cursor-pointer rounded-full px-4 py-1 text-xs font-medium whitespace-nowrap transition-opacity duration-150 hover:opacity-80"
                       style={{
+                        backgroundColor: 'var(--card)',
                         color: 'var(--digit)',
                         border: '1px solid var(--outline)',
                       }}
                     >
-                      Set
+                      Apply
                     </button>
                   </form>
-                )}
-              </div>
 
-              {inputError ? (
-                <p
-                  role="alert"
-                  className="text-xs"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  {inputError}
-                </p>
-              ) : (
-                entryMode === 'minutes' &&
-                liveConversion && (
-                  <p
-                    className="text-xs tabular-nums"
-                    style={{
-                      fontFamily: 'var(--mono-font)',
-                      color: 'var(--muted)',
-                    }}
-                  >
-                    {liveConversion}
-                  </p>
-                )
+                  {inputError && (
+                    <p
+                      role="alert"
+                      className="text-xs"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {inputError}
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
+            </section>
           )}
         </div>
       )}

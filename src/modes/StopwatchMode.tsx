@@ -62,10 +62,24 @@ export function StopwatchMode({
         { id: 'hours', value: main.hours, label: 'Hours' },
         { id: 'minutes', value: main.minutes, label: 'Minutes' },
         { id: 'seconds', value: main.seconds, label: 'Seconds' },
+        {
+          id: 'centis',
+          value: centis,
+          label: '1/100s',
+          fastFlip: true,
+          silent: true,
+        },
       ]
     : [
         { id: 'minutes', value: main.minutes, label: 'Minutes' },
         { id: 'seconds', value: main.seconds, label: 'Seconds' },
+        {
+          id: 'centis',
+          value: centis,
+          label: '1/100s',
+          fastFlip: true,
+          silent: true,
+        },
       ];
 
   const { fastestLapNumber, slowestLapNumber } = getLapExtremes(stopwatch.laps);
@@ -87,26 +101,21 @@ export function StopwatchMode({
         }}
       />
 
-      {/* Centered centiseconds + session status line */}
-      <p
-        className="text-center text-sm tabular-nums select-none"
-        style={{
-          fontFamily: 'var(--mono-font)',
-          color: 'var(--muted)',
-        }}
-        aria-label={`Centiseconds: ${centis}`}
-      >
-        .{centis}
-        {elapsedMs > 0 && (
-          <span className="text-xs">
-            {' · '}
-            {stopwatch.running ? 'Running' : 'Paused'}
-            {stopwatch.laps.length > 0
-              ? ` · ${stopwatch.laps.length} ${stopwatch.laps.length === 1 ? 'lap' : 'laps'}`
-              : ''}
-          </span>
-        )}
-      </p>
+      {/* Subtle session status line once running or paused */}
+      {elapsedMs > 0 && (
+        <p
+          className="text-center text-xs tabular-nums select-none"
+          style={{
+            fontFamily: 'var(--mono-font)',
+            color: 'var(--muted)',
+          }}
+        >
+          {stopwatch.running ? 'Running' : 'Paused'}
+          {stopwatch.laps.length > 0
+            ? ` · ${stopwatch.laps.length} ${stopwatch.laps.length === 1 ? 'lap' : 'laps'}`
+            : ''}
+        </p>
+      )}
 
       {/* Symmetrical primary controls: Lap left, Start dead-center, Reset right */}
       <div className="grid w-full max-w-[320px] grid-cols-[1fr_auto_1fr] items-center gap-3">

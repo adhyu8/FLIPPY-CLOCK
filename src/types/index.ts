@@ -47,6 +47,7 @@ export interface FocusConfig {
   longBreakMinutes: number;
   sessionsBeforeLongBreak: number;
   autoStartNext: boolean;
+  skipLongBreak: boolean;
 }
 
 export interface MarathonConfig {
@@ -124,4 +125,8 @@ export interface TimeGroup {
   value: string;
   label: string;
   tag?: string; // e.g., AM / PM inside bottom-left of first card
+  /** Use fast flip duration for high-frequency counters (e.g. stopwatch centiseconds) */
+  fastFlip?: boolean;
+  /** Suppress flip sound callback for high-frequency counters */
+  silent?: boolean;
 }

@@ -1,5 +1,5 @@
 import { Moon, Sun, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TimepieceDisplay } from '../components/TimepieceDisplay';
 import { getClockSnapshot, msUntilNextSecond } from '../engine/timing';
 import type { Appearance, ThemeDefinition, TimeGroup } from '../types';
@@ -54,10 +54,6 @@ export function ScreensaverMode({
   const [driftIdx, setDriftIdx] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  // Track whether Screensaver itself initiated fullscreen so we never exit
-  // fullscreen that the user activated externally beforehand.
-  const enteredFullscreenRef = useRef(false);
-
   // Clock tick (skips redundant re-renders when seconds are hidden)
   useEffect(() => {
     let timeoutId: number | null = null;
@@ -92,39 +88,6 @@ export function ScreensaverMode({
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [use24Hour, showSeconds]);
-
-  // Enter browser fullscreen ONLY if not already fullscreen; only exit what we entered
-  useEffect(() => {
-    let active = true;
-    const enterFs = async () => {
-      try {
-        if (
-          !document.fullscreenElement &&
-          document.documentElement.requestFullscreen
-        ) {
-          await document.documentElement.requestFullscreen();
-          if (active) {
-            enteredFullscreenRef.current = true;
-          }
-        }
-      } catch {
-        enteredFullscreenRef.current = false;
-      }
-    };
-    void enterFs();
-
-    return () => {
-      active = false;
-      if (enteredFullscreenRef.current && document.fullscreenElement) {
-        try {
-          void document.exitFullscreen?.().catch(() => {});
-        } catch {
-          // Ignore exit errors
-        }
-      }
-      enteredFullscreenRef.current = false;
-    };
-  }, []);
 
   // Screen Wake Lock with duplicate-request guard, release listener, and safe cleanup
   useEffect(() => {

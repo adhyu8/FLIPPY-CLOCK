@@ -1,6 +1,7 @@
 import type { ThemeSlotContext } from '../../types';
 
 export function CozyNoteSlot({ context }: { context: ThemeSlotContext }) {
+  if (context.mode === 'timer') return null;
   return (
     <p
       className="mt-2 text-center italic select-none transition-opacity duration-300"
@@ -18,6 +19,7 @@ export function CozyNoteSlot({ context }: { context: ThemeSlotContext }) {
 }
 
 export function CustomNoteSlot({ context }: { context: ThemeSlotContext }) {
+  if (context.mode === 'timer') return null;
   const note = context.customNote?.trim();
   if (!note) return null;
 
