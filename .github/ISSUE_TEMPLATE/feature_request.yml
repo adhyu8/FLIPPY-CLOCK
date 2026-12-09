@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an improvement or a new capability.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea. Please explain the problem or use case first. Not every suggestion can be implemented, but feedback helps guide development.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like Flippy Clock to help you do?
+      description: Describe the problem, workflow, or situation.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would your ideal solution look like?
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Any alternatives you have considered?
+    validations:
+      required: false
