@@ -132,7 +132,8 @@ See [PRIVACY.md](PRIVACY.md) for the current storage and third-party request dis
 
 ## Release preparation
 
-See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the public beta readiness checklist.
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Cloudflare Pages setup for a free public subdomain.
+- [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) — public beta readiness checklist.
 
 ## Feedback & user development
 
