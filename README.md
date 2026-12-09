@@ -126,6 +126,14 @@ Note: `npm run lint` is kept as an alias for `tsc --noEmit` (TypeScript type che
 - **Web Audio API**: Sound effects are off by default. When enabled, browser autoplay policies require at least one user interaction before audio playback starts.
 - **Reduced Motion**: When `prefers-reduced-motion: reduce` is enabled at the OS level, 3D flap animations are disabled and cards update cleanly without motion while preserving full clock and timer accuracy.
 
+## Privacy
+
+See [PRIVACY.md](PRIVACY.md) for the current storage and third-party request disclosures. This policy must be updated before enabling analytics, advertising, donation widgets, accounts, or other external services.
+
+## Release preparation
+
+See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the public beta readiness checklist.
+
 ## Feedback & user development
 
 Flippy Clock is being developed iteratively, and real-world feedback is welcome. If you try it, please share what worked, what felt confusing, what broke, or what you would like to see next.
