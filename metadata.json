@@ -1,0 +1,6 @@
+{
+  "name": "Flippy Clock",
+  "description": "A tactile, desktop-first mechanical flip clock, uncapped timer, stopwatch, Pomodoro focus timer, and fullscreen screensaver with six themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
