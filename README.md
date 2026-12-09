@@ -125,3 +125,32 @@ Note: `npm run lint` is kept as an alias for `tsc --noEmit` (TypeScript type che
 - **Screen Wake Lock API**: Supported in Chromium-based browsers, Safari 16.4+, and Firefox 126+ on secure contexts (`https://` or `localhost`). When unsupported or blocked by document policy, Screensaver continues operating without error.
 - **Web Audio API**: Sound effects are off by default. When enabled, browser autoplay policies require at least one user interaction before audio playback starts.
 - **Reduced Motion**: When `prefers-reduced-motion: reduce` is enabled at the OS level, 3D flap animations are disabled and cards update cleanly without motion while preserving full clock and timer accuracy.
+
+## Privacy
+
+See [PRIVACY.md](PRIVACY.md) for the current storage and third-party request disclosures. This policy must be updated before enabling analytics, advertising, donation widgets, accounts, or other external services.
+
+## Release preparation
+
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Cloudflare Pages setup for a free public subdomain.
+- [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) — public beta readiness checklist.
+
+## Feedback & user development
+
+Flippy Clock is being developed iteratively, and real-world feedback is welcome. If you try it, please share what worked, what felt confusing, what broke, or what you would like to see next.
+
+- **Report a bug:** [Open a bug report](https://github.com/adhyu8/FLIPPY-CLOCK/issues/new?template=bug_report.yml)
+- **Suggest a feature:** [Submit a feature idea](https://github.com/adhyu8/FLIPPY-CLOCK/issues/new?template=feature_request.yml)
+- **Other feedback:** [Start a feedback discussion](https://github.com/adhyu8/FLIPPY-CLOCK/issues/new)
+
+Please do not post passwords, private information, access tokens, or other sensitive data in public issues. GitHub issues are public. Include your browser and device only when relevant to reproducing a problem. Feedback may be used to prioritise improvements; submitting feedback does not guarantee that a feature will be implemented.
+
+## How this project was made
+
+**Flippy Clock is openly vibe-coded / AI-assisted.** AI coding tools were used substantially to generate, modify, and iterate on the code. The maintainer shaped the product idea and direction, chose and refined features, reviewed changes, tested behaviour, reported problems, and made product and release decisions. This is not presented as a project where every line of code was independently written by hand.
+
+The code is published for transparency. AI assistance does not replace the need for human review, testing, accessibility checks, security checks, or responsible maintenance. If you find a problem, please report it through the feedback links above.
+
+## Release status
+
+The repository is the development source of truth. A public hosted release is not announced here until deployment, production checks, and the feedback channel have been verified. Features and browser support may change as testing continues.

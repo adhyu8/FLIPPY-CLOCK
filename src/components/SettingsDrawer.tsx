@@ -1038,6 +1038,36 @@ export function SettingsDrawer({
               R Reset · Esc Exit
             </p>
           </section>
+
+          <div
+            className="flex items-center justify-between gap-3 border-t pt-3 text-[11px]"
+            style={{ borderColor: 'var(--drawer-border)', color: 'var(--drawer-muted)' }}
+          >
+            <a
+              href="https://github.com/adhyu8/FLIPPY-CLOCK/issues/new/choose"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4 transition-opacity hover:opacity-75"
+            >
+              Feedback
+            </a>
+            <a
+              href="/privacy.html"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4 transition-opacity hover:opacity-75"
+            >
+              Privacy
+            </a>
+            <a
+              href="https://github.com/adhyu8/FLIPPY-CLOCK"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4 transition-opacity hover:opacity-75"
+            >
+              GitHub
+            </a>
+          </div>
         </div>
       </aside>
     </>
