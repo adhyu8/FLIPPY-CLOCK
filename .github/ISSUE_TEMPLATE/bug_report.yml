@@ -1,0 +1,49 @@
+name: Bug report
+description: Report something that is broken or behaving unexpectedly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Flippy Clock. Please avoid including passwords, private information, tokens, or other sensitive data. This issue will be public.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen.
+      placeholder: I expected... but instead...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: What were you doing when it happened?
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Notice...
+    validations:
+      required: false
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 158, Firefox ..., Safari ...
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device / operating system
+      placeholder: Windows 11 laptop, Android phone, macOS ...
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Add screenshots only if they do not expose private information.
+    validations:
+      required: false
