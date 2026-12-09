@@ -52,6 +52,17 @@ export function FlipCard({
     const oldVal = currentValRef.current;
     currentValRef.current = value;
 
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setPrevValue(value);
+      setDisplayValue(value);
+      setIsFlipping(false);
+      return;
+    }
+
     setPrevValue(oldVal);
     setDisplayValue(value);
     setIsFlipping(true);
@@ -95,13 +106,17 @@ export function FlipCard({
       <div className="flip-card-inner">
         {/* 1. Static top half: always shows NEW value */}
         <div className="flip-half flip-half-top" aria-hidden="true">
-          <span className={glyphClass}>{displayValue}</span>
+          <span className={glyphClass}>
+            <span className="flip-glyph-text">{displayValue}</span>
+          </span>
         </div>
 
         {/* 2. Static bottom half: shows OLD value while flipping, NEW value at rest */}
         <div className="flip-half flip-half-bottom" aria-hidden="true">
           <span className={glyphClass}>
-            {isFlipping ? prevValue : displayValue}
+            <span className="flip-glyph-text">
+              {isFlipping ? prevValue : displayValue}
+            </span>
           </span>
         </div>
 
@@ -113,7 +128,9 @@ export function FlipCard({
               className="flip-half flip-half-top flip-flap-top"
               aria-hidden="true"
             >
-              <span className={glyphClass}>{prevValue}</span>
+              <span className={glyphClass}>
+                <span className="flip-glyph-text">{prevValue}</span>
+              </span>
             </div>
             <div
               key={`bot-${flipKey}`}
@@ -129,7 +146,9 @@ export function FlipCard({
                 setPrevValue(displayValue);
               }}
             >
-              <span className={glyphClass}>{displayValue}</span>
+              <span className={glyphClass}>
+                <span className="flip-glyph-text">{displayValue}</span>
+              </span>
             </div>
           </>
         )}

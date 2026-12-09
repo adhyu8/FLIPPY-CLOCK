@@ -1,37 +1,33 @@
 import { Plus, RotateCcw, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { TimepieceDisplay } from '../components/TimepieceDisplay';
-import { playFinishTone, playSubtleChime } from '../engine/sound';
-import { loadPersistedTimer, savePersistedTimer } from '../engine/storage';
 import {
-  createTimerState,
   formatMinutesConversion,
   formatTimerDisplay,
   getTimerRemainingMs,
-  MS_PER_HOUR,
   MS_PER_MINUTE,
   parseHmsInput,
   parseMinutesInput,
-  pauseTimer,
-  resetTimer,
-  resumeTimer,
-  startTimer,
-  syncTimerState,
   type TimerState,
 } from '../engine/timing';
-import type { MarathonConfig, ThemeDefinition, TimeGroup } from '../types';
+import type { ThemeDefinition, TimeGroup } from '../types';
 
 const BUILTIN_PRESETS = [5, 10, 15, 25, 30, 45, 60, 90];
 
 interface TimerModeProps {
   theme: ThemeDefinition;
+  timer: TimerState;
+  nowMs: number;
+  breakNotice: string | null;
+  onDismissBreakNotice: () => void;
+  onSetDuration: (totalMs: number) => void;
+  onToggleStartPause: () => void;
+  onReset: () => void;
   flipMs: number;
   showHinge: boolean;
-  soundEnabled: boolean;
   userPresets: number[];
   onAddPreset: (minutes: number) => void;
   onRemovePreset: (minutes: number) => void;
-  marathonConfig: MarathonConfig;
   customNote?: string;
   startButtonLabel?: string;
   showPresets?: boolean;
@@ -45,13 +41,18 @@ interface TimerModeProps {
 
 export function TimerMode({
   theme,
+  timer,
+  nowMs,
+  breakNotice,
+  onDismissBreakNotice,
+  onSetDuration,
+  onToggleStartPause,
+  onReset,
   flipMs,
   showHinge,
-  soundEnabled,
   userPresets,
   onAddPreset,
   onRemovePreset,
-  marathonConfig,
   customNote,
   startButtonLabel = 'Start',
   showPresets = true,
@@ -59,120 +60,54 @@ export function TimerMode({
   onCardFlip,
   registerActions,
 }: TimerModeProps) {
-  const [timer, setTimer] = useState<TimerState>(() => {
-    const saved = loadPersistedTimer();
-    if (saved) {
-      return syncTimerState(saved, Date.now());
-    }
-    return createTimerState(25 * MS_PER_MINUTE);
-  });
-
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [entryMode, setEntryMode] = useState<'minutes' | 'hms'>('minutes');
   const [minutesInput, setMinutesInput] = useState(() =>
     String(Math.round(timer.totalMs / MS_PER_MINUTE))
   );
-  const [hmsHours, setHmsHours] = useState('0');
-  const [hmsMinutes, setHmsMinutes] = useState('25');
-  const [hmsSeconds, setHmsSeconds] = useState('0');
+  const [hmsHours, setHmsHours] = useState(() =>
+    String(Math.floor(timer.totalMs / 3_600_000))
+  );
+  const [hmsMinutes, setHmsMinutes] = useState(() =>
+    String(Math.floor((timer.totalMs % 3_600_000) / MS_PER_MINUTE))
+  );
+  const [hmsSeconds, setHmsSeconds] = useState(() =>
+    String(Math.floor((timer.totalMs % MS_PER_MINUTE) / 1000))
+  );
   const [inputError, setInputError] = useState<string | null>(null);
-  const [breakNotice, setBreakNotice] = useState<string | null>(null);
+  const [pendingPreset, setPendingPreset] = useState<number | null>(null);
 
-  const prevStatusRef = useRef(timer.status);
-  const lastElapsedHourRef = useRef(0);
-  const lastBreakIntervalRef = useRef(0);
+  const isActiveSession = timer.status === 'running' || timer.status === 'paused';
 
-  // Persist timer whenever its state transitions
   useEffect(() => {
-    savePersistedTimer(timer);
-  }, [timer]);
-
-  // Play finish tone once on transition to finished
-  useEffect(() => {
-    if (prevStatusRef.current !== 'finished' && timer.status === 'finished') {
-      if (soundEnabled) {
-        playFinishTone();
-      }
+    if (!isActiveSession) {
+      setPendingPreset(null);
     }
-    prevStatusRef.current = timer.status;
-  }, [timer.status, soundEnabled]);
+  }, [isActiveSession]);
 
-  // Tick loop while running (always computed from endTimestamp)
-  useEffect(() => {
-    if (timer.status !== 'running') return;
-
-    const update = () => {
-      const now = Date.now();
-      setNowMs(now);
-      setTimer((current) => {
-        const synced = syncTimerState(current, now);
-        const rem = getTimerRemainingMs(synced, now);
-        const elapsed = Math.max(0, synced.totalMs - rem);
-
-        // Optional Marathon hour-end chime
-        const elapsedHours = Math.floor(elapsed / MS_PER_HOUR);
-        if (
-          marathonConfig.hourEndChime &&
-          elapsedHours > lastElapsedHourRef.current
-        ) {
-          lastElapsedHourRef.current = elapsedHours;
-          if (soundEnabled) playSubtleChime(440);
-        }
-
-        // Optional Marathon break reminder
-        if (marathonConfig.breakReminderMinutes > 0) {
-          const intervalMs = marathonConfig.breakReminderMinutes * MS_PER_MINUTE;
-          const intervalCount = Math.floor(elapsed / intervalMs);
-          if (intervalCount > lastBreakIntervalRef.current) {
-            lastBreakIntervalRef.current = intervalCount;
-            setBreakNotice(
-              `${marathonConfig.breakReminderMinutes * intervalCount}m elapsed. Consider a brief break.`
-            );
-            if (soundEnabled) playSubtleChime(392);
-          }
-        }
-
-        return synced;
-      });
-    };
-
-    update();
-    const intervalId = window.setInterval(update, 150);
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') update();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [
-    timer.status,
-    marathonConfig.hourEndChime,
-    marathonConfig.breakReminderMinutes,
-    soundEnabled,
-  ]);
-
-  const applyDurationMs = useCallback((totalMs: number) => {
-    setBreakNotice(null);
-    lastElapsedHourRef.current = 0;
-    lastBreakIntervalRef.current = 0;
-    setTimer(createTimerState(totalMs));
-    setInputError(null);
-  }, []);
-
-  const handleSelectPreset = useCallback(
+  const applyPresetImmediately = useCallback(
     (minutes: number) => {
+      setPendingPreset(null);
+      setInputError(null);
       setMinutesInput(String(minutes));
       const totalSec = Math.round(minutes * 60);
       setHmsHours(String(Math.floor(totalSec / 3600)));
       setHmsMinutes(String(Math.floor((totalSec % 3600) / 60)));
       setHmsSeconds(String(totalSec % 60));
-      applyDurationMs(minutes * MS_PER_MINUTE);
+      onSetDuration(minutes * MS_PER_MINUTE);
     },
-    [applyDurationMs]
+    [onSetDuration]
+  );
+
+  const handleSelectPreset = useCallback(
+    (minutes: number) => {
+      // Never silently wipe a running or paused countdown
+      if (timer.status === 'running' || timer.status === 'paused') {
+        setPendingPreset(minutes);
+        return;
+      }
+      applyPresetImmediately(minutes);
+    },
+    [timer.status, applyPresetImmediately]
   );
 
   const handleApplyMinutes = useCallback(() => {
@@ -181,8 +116,10 @@ export function TimerMode({
       setInputError(parsed.error ?? 'Enter a positive duration.');
       return;
     }
-    applyDurationMs(parsed.totalMs);
-  }, [minutesInput, applyDurationMs]);
+    setPendingPreset(null);
+    setInputError(null);
+    onSetDuration(parsed.totalMs);
+  }, [minutesInput, onSetDuration]);
 
   const handleApplyHms = useCallback(() => {
     const parsed = parseHmsInput(hmsHours, hmsMinutes, hmsSeconds);
@@ -192,42 +129,27 @@ export function TimerMode({
     }
     const mins = parsed.totalMs / MS_PER_MINUTE;
     setMinutesInput(Number.isInteger(mins) ? String(mins) : mins.toFixed(2));
-    applyDurationMs(parsed.totalMs);
-  }, [hmsHours, hmsMinutes, hmsSeconds, applyDurationMs]);
-
-  const handleToggleStartPause = useCallback(() => {
-    const now = Date.now();
-    setNowMs(now);
-    setBreakNotice(null);
-    setTimer((current) => {
-      if (current.status === 'running') {
-        return pauseTimer(current, now);
-      }
-      if (current.status === 'paused') {
-        return resumeTimer(current, now);
-      }
-      lastElapsedHourRef.current = 0;
-      lastBreakIntervalRef.current = 0;
-      return startTimer(current, now);
-    });
-  }, []);
-
-  const handleReset = useCallback(() => {
-    setBreakNotice(null);
-    lastElapsedHourRef.current = 0;
-    lastBreakIntervalRef.current = 0;
-    setTimer((current) => resetTimer(current));
-  }, []);
+    setPendingPreset(null);
+    setInputError(null);
+    onSetDuration(parsed.totalMs);
+  }, [hmsHours, hmsMinutes, hmsSeconds, onSetDuration]);
 
   useEffect(() => {
     registerActions({
-      toggleStartPause: handleToggleStartPause,
-      reset: handleReset,
+      toggleStartPause: onToggleStartPause,
+      reset: () => {
+        setPendingPreset(null);
+        onReset();
+      },
     });
-  }, [registerActions, handleToggleStartPause, handleReset]);
+  }, [registerActions, onToggleStartPause, onReset]);
 
   const remainingMs = getTimerRemainingMs(timer, nowMs);
   const display = formatTimerDisplay(remainingMs, timer.cardCount);
+  const progressRatio =
+    timer.totalMs > 0
+      ? Math.max(0, Math.min(1, (timer.totalMs - remainingMs) / timer.totalMs))
+      : 0;
 
   const groups: TimeGroup[] =
     display.cardCount === 3
@@ -262,7 +184,7 @@ export function TimerMode({
     !userPresets.includes(parsedPreview.minutes);
 
   return (
-    <div className="flex w-full flex-col items-center justify-center gap-5 px-4 pb-16">
+    <div className="flex w-full max-w-full flex-col items-center justify-center gap-5 px-4 py-6 pb-16">
       <TimepieceDisplay
         groups={groups}
         theme={theme}
@@ -278,16 +200,80 @@ export function TimerMode({
         }}
       />
 
-      {/* Quiet finished microcopy */}
-      {timer.status === 'finished' && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-sm font-medium tracking-wide"
-          style={{ color: 'var(--accent)' }}
+      {/* Quiet status line & thin progress hairline when active or finished */}
+      {(isActiveSession || timer.status === 'finished') && (
+        <div className="flex w-full max-w-[360px] flex-col items-center gap-2">
+          <div
+            className="h-[3px] w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: 'var(--outline)' }}
+            aria-hidden="true"
+          >
+            <div
+              className="h-full transition-[width] duration-200 ease-out"
+              style={{
+                width: `${Math.round(progressRatio * 100)}%`,
+                backgroundColor: 'var(--accent)',
+              }}
+            />
+          </div>
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-xs font-medium tracking-wide"
+            style={{
+              fontFamily: 'var(--mono-font)',
+              color:
+                timer.status === 'finished' ? 'var(--accent)' : 'var(--muted)',
+            }}
+          >
+            {timer.status === 'finished'
+              ? "Time's up."
+              : timer.status === 'running'
+                ? 'Running'
+                : 'Paused'}
+          </p>
+        </div>
+      )}
+
+      {/* In-page confirmation when clicking a preset during an active/paused countdown */}
+      {pendingPreset !== null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-center gap-3 rounded-lg px-3.5 py-2 text-xs"
+          style={{
+            backgroundColor: 'var(--card)',
+            border: '1px solid var(--outline)',
+            color: 'var(--digit)',
+          }}
         >
-          Time&apos;s up.
-        </p>
+          <span>
+            Replace {timer.status} timer with {pendingPreset} min?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => applyPresetImmediately(pendingPreset)}
+              className="cursor-pointer rounded px-2.5 py-1 font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--on-accent)',
+              }}
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingPreset(null)}
+              className="cursor-pointer rounded px-2 py-1 transition-opacity hover:opacity-80"
+              style={{
+                color: 'var(--muted)',
+                border: '1px solid var(--outline)',
+              }}
+            >
+              Keep current
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Optional Marathon break reminder */}
@@ -301,8 +287,8 @@ export function TimerMode({
           <span>{breakNotice}</span>
           <button
             type="button"
-            onClick={() => setBreakNotice(null)}
-            className="underline underline-offset-2 transition-opacity hover:opacity-80"
+            onClick={onDismissBreakNotice}
+            className="cursor-pointer underline underline-offset-2 transition-opacity hover:opacity-80"
             style={{ color: 'var(--digit)' }}
           >
             Dismiss
@@ -312,97 +298,111 @@ export function TimerMode({
 
       {/* Primary action row + presets */}
       {(showPresets || showButtons) && (
-        <div className="flex flex-col items-center gap-3.5">
+        <div className="flex w-full max-w-[600px] flex-col items-center gap-4">
           {showButtons && (
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              {showPresets && (
-                <div
-                  className="flex flex-wrap items-center justify-center gap-1"
-                  aria-label="Timer presets in minutes"
-                >
-                  {BUILTIN_PRESETS.map((min) => {
-                    const isActive = activePresetMinutes === min;
-                    return (
-                      <button
-                        key={min}
-                        type="button"
-                        onClick={() => handleSelectPreset(min)}
-                        className="cursor-pointer px-2 py-1 text-xs font-medium tabular-nums transition-colors"
-                        style={{
-                          color: isActive ? 'var(--digit)' : 'var(--muted)',
-                          borderBottom: isActive
+            <div className="grid w-full max-w-[300px] grid-cols-[1fr_auto_1fr] items-center gap-3">
+              <div aria-hidden="true" />
+              <button
+                type="button"
+                onClick={onToggleStartPause}
+                className="cursor-pointer rounded-full px-7 py-2.5 text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--on-accent)',
+                }}
+              >
+                {primaryLabel}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPreset(null);
+                  onReset();
+                }}
+                aria-label="Reset timer"
+                title="Reset (R)"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center justify-self-start rounded-full transition-opacity hover:opacity-80"
+                style={{
+                  backgroundColor: 'var(--card)',
+                  color: 'var(--digit)',
+                  border: '1px solid var(--outline)',
+                }}
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {showPresets && (
+            <div
+              className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1"
+              aria-label="Timer presets in minutes"
+            >
+              {BUILTIN_PRESETS.map((min) => {
+                const isActive = activePresetMinutes === min;
+                const isPending = pendingPreset === min;
+                return (
+                  <button
+                    key={min}
+                    type="button"
+                    onClick={() => handleSelectPreset(min)}
+                    aria-pressed={isActive}
+                    className="cursor-pointer px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors"
+                    style={{
+                      color:
+                        isActive || isPending ? 'var(--digit)' : 'var(--muted)',
+                      borderBottom:
+                        isActive || isPending
+                          ? '2px solid var(--accent)'
+                          : '2px solid transparent',
+                      opacity: isActiveSession && !isPending ? 0.65 : 1,
+                    }}
+                  >
+                    {min}m
+                  </button>
+                );
+              })}
+
+              {userPresets.map((min) => {
+                const isActive = activePresetMinutes === min;
+                const isPending = pendingPreset === min;
+                return (
+                  <span
+                    key={`u-${min}`}
+                    className="inline-flex items-center gap-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPreset(min)}
+                      aria-pressed={isActive}
+                      className="cursor-pointer py-1.5 pl-2.5 pr-0.5 text-xs font-medium tabular-nums transition-colors"
+                      style={{
+                        color:
+                          isActive || isPending
+                            ? 'var(--digit)'
+                            : 'var(--muted)',
+                        borderBottom:
+                          isActive || isPending
                             ? '2px solid var(--accent)'
                             : '2px solid transparent',
-                        }}
-                      >
-                        {min}
-                      </button>
-                    );
-                  })}
-
-                  {userPresets.map((min) => {
-                    const isActive = activePresetMinutes === min;
-                    return (
-                      <span
-                        key={`u-${min}`}
-                        className="inline-flex items-center gap-0.5"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectPreset(min)}
-                          className="cursor-pointer py-1 pl-2 pr-0.5 text-xs font-medium tabular-nums transition-colors"
-                          style={{
-                            color: isActive ? 'var(--digit)' : 'var(--muted)',
-                            borderBottom: isActive
-                              ? '2px solid var(--accent)'
-                              : '2px solid transparent',
-                          }}
-                        >
-                          {min}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRemovePreset(min)}
-                          aria-label={`Remove ${min} minute preset`}
-                          className="cursor-pointer p-0.5 opacity-55 transition-opacity hover:opacity-100"
-                          style={{ color: 'var(--muted)' }}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleToggleStartPause}
-                  className="cursor-pointer rounded-full px-6 py-2 text-sm font-medium whitespace-nowrap transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--on-accent)',
-                  }}
-                >
-                  {primaryLabel}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  aria-label="Reset timer"
-                  title="Reset (R)"
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-80"
-                  style={{
-                    backgroundColor: 'var(--card)',
-                    color: 'var(--digit)',
-                    border: '1px solid var(--outline)',
-                  }}
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
+                        opacity: isActiveSession && !isPending ? 0.65 : 1,
+                      }}
+                    >
+                      {min}m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemovePreset(min)}
+                      aria-label={`Remove ${min} minute preset`}
+                      className="cursor-pointer p-1 opacity-60 transition-opacity hover:opacity-100"
+                      style={{ color: 'var(--muted)' }}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -423,7 +423,7 @@ export function TimerMode({
                       setEntryMode('minutes');
                       setInputError(null);
                     }}
-                    className="cursor-pointer px-1.5 py-0.5 transition-colors"
+                    className="cursor-pointer px-1.5 py-1 transition-colors"
                     style={{
                       color:
                         entryMode === 'minutes'
@@ -445,7 +445,7 @@ export function TimerMode({
                       setEntryMode('hms');
                       setInputError(null);
                     }}
-                    className="cursor-pointer px-1.5 py-0.5 transition-colors"
+                    className="cursor-pointer px-1.5 py-1 transition-colors"
                     style={{
                       color:
                         entryMode === 'hms' ? 'var(--digit)' : 'var(--muted)',
@@ -480,7 +480,7 @@ export function TimerMode({
                         setInputError(null);
                       }}
                       placeholder="600"
-                      className="w-20 bg-transparent px-1.5 py-0.5 text-center tabular-nums"
+                      className="w-20 bg-transparent px-1.5 py-1 text-center tabular-nums"
                       style={{
                         color: 'var(--digit)',
                         borderBottom: '1px solid var(--outline)',
@@ -490,11 +490,10 @@ export function TimerMode({
                     <span style={{ color: 'var(--muted)' }}>min</span>
                     <button
                       type="submit"
-                      className="cursor-pointer px-2 py-0.5 font-medium transition-opacity hover:opacity-80"
+                      className="cursor-pointer rounded-md px-2.5 py-1 font-medium transition-opacity hover:opacity-80"
                       style={{
                         color: 'var(--digit)',
                         border: '1px solid var(--outline)',
-                        borderRadius: '6px',
                       }}
                     >
                       Set
@@ -504,7 +503,7 @@ export function TimerMode({
                         type="button"
                         onClick={() => onAddPreset(parsedPreview.minutes)}
                         title="Save preset"
-                        className="inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 transition-opacity hover:opacity-80"
+                        className="inline-flex cursor-pointer items-center gap-1 px-2 py-1 transition-opacity hover:opacity-80"
                         style={{ color: 'var(--muted)' }}
                       >
                         <Plus className="h-3 w-3" />
@@ -532,7 +531,7 @@ export function TimerMode({
                         setHmsHours(e.target.value);
                         setInputError(null);
                       }}
-                      className="w-14 bg-transparent px-1 py-0.5 text-center tabular-nums"
+                      className="w-14 bg-transparent px-1 py-1 text-center tabular-nums"
                       style={{
                         color: 'var(--digit)',
                         borderBottom: '1px solid var(--outline)',
@@ -550,7 +549,7 @@ export function TimerMode({
                         setHmsMinutes(e.target.value);
                         setInputError(null);
                       }}
-                      className="w-12 bg-transparent px-1 py-0.5 text-center tabular-nums"
+                      className="w-12 bg-transparent px-1 py-1 text-center tabular-nums"
                       style={{
                         color: 'var(--digit)',
                         borderBottom: '1px solid var(--outline)',
@@ -568,7 +567,7 @@ export function TimerMode({
                         setHmsSeconds(e.target.value);
                         setInputError(null);
                       }}
-                      className="w-12 bg-transparent px-1 py-0.5 text-center tabular-nums"
+                      className="w-12 bg-transparent px-1 py-1 text-center tabular-nums"
                       style={{
                         color: 'var(--digit)',
                         borderBottom: '1px solid var(--outline)',
@@ -579,11 +578,10 @@ export function TimerMode({
                     <span style={{ color: 'var(--muted)' }}>s</span>
                     <button
                       type="submit"
-                      className="ml-1 cursor-pointer px-2 py-0.5 font-medium transition-opacity hover:opacity-80"
+                      className="ml-1 cursor-pointer rounded-md px-2.5 py-1 font-medium transition-opacity hover:opacity-80"
                       style={{
                         color: 'var(--digit)',
                         border: '1px solid var(--outline)',
-                        borderRadius: '6px',
                       }}
                     >
                       Set

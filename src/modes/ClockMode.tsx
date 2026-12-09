@@ -40,7 +40,29 @@ export function ClockMode({
     const tick = () => {
       const now = Date.now();
       const next = getClockSnapshot(now, use24Hour);
-      setSnapshot(next);
+
+      // Avoid unnecessary React re-renders every second when seconds are hidden
+      setSnapshot((prev) => {
+        if (
+          !showSeconds &&
+          prev.hours === next.hours &&
+          prev.minutes === next.minutes &&
+          prev.period === next.period &&
+          prev.dateLabel === next.dateLabel
+        ) {
+          return prev;
+        }
+        if (
+          prev.hours === next.hours &&
+          prev.minutes === next.minutes &&
+          prev.seconds === next.seconds &&
+          prev.period === next.period &&
+          prev.dateLabel === next.dateLabel
+        ) {
+          return prev;
+        }
+        return next;
+      });
 
       if (
         marathonConfig.hourEndChime &&
@@ -72,7 +94,7 @@ export function ClockMode({
       if (timeoutId !== null) window.clearTimeout(timeoutId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [use24Hour, marathonConfig.hourEndChime, soundEnabled]);
+  }, [use24Hour, showSeconds, marathonConfig.hourEndChime, soundEnabled]);
 
   const groups: TimeGroup[] = [
     {
@@ -97,7 +119,7 @@ export function ClockMode({
   }
 
   return (
-    <div className="flex w-full flex-col items-center justify-center gap-5 px-4">
+    <div className="flex w-full max-w-full flex-col items-center justify-center gap-5 px-4">
       <TimepieceDisplay
         groups={groups}
         theme={theme}

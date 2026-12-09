@@ -27,6 +27,7 @@
   --outline: #D6D2C8;
   --track: #D6D2C8;
   --bezel: #9C7A3C;
+  --lap-fast: #1F7A5C;
 
   /* Surface treatment */
   --card-radius: 14px;
@@ -43,6 +44,7 @@
   --digit-weight: 600;
   --digit-tracking: -0.02em;
   --digit-scale: 1;
+  --digit-optical-y: -0.045em;
 
   /* Drawer Light Tokens */
   --drawer-bg: #FFFFFF;
@@ -52,13 +54,14 @@
   --drawer-muted: #6B675F;
 }
 
-/* Dark Drawer Tokens */
+/* Dark Drawer & Semantic Tokens */
 [data-appearance="dark"] {
   --drawer-bg: #171615;
   --drawer-surface: #22211F;
   --drawer-border: #302E2A;
   --drawer-text: #E8E5DD;
   --drawer-muted: #969288;
+  --lap-fast: #5FB8A8;
 }
 
 /* --------------------------------------------------------------------------
@@ -132,7 +135,8 @@
   --digit-font: 'IBM Plex Mono', monospace;
   --digit-weight: 300;
   --digit-tracking: -0.03em;
-  --digit-scale: 0.78;
+  --digit-scale: 0.92;
+  --digit-optical-y: -0.02em;
 }
 
 [data-theme="minimal"][data-appearance="dark"] {
@@ -154,7 +158,8 @@
   --digit-font: 'IBM Plex Mono', monospace;
   --digit-weight: 300;
   --digit-tracking: -0.03em;
-  --digit-scale: 0.78;
+  --digit-scale: 0.92;
+  --digit-optical-y: -0.02em;
 }
 
 /* --------------------------------------------------------------------------
@@ -167,7 +172,7 @@
   --card-bottom: #F7ECDA;
   --digit: #4A3326;
   --accent: #B5651D;
-  --on-accent: #FBF3E4;
+  --on-accent: #FFFFFF;
   --hinge: #E3D4BE;
   --muted: #6B5544;
   --outline: #E3D4BE;
@@ -181,7 +186,8 @@
   --digit-font: 'Fraunces', Georgia, serif;
   --digit-weight: 600;
   --digit-tracking: -0.02em;
-  --digit-scale: 0.86;
+  --digit-scale: 0.80;
+  --digit-optical-y: -0.05em;
 }
 
 [data-theme="cozy"][data-appearance="dark"] {
@@ -191,7 +197,7 @@
   --card-bottom: #2A1F17;
   --digit: #F3E5D0;
   --accent: #B5651D;
-  --on-accent: #FBF3E4;
+  --on-accent: #FFFFFF;
   --hinge: #17100B;
   --muted: #B8A28E;
   --outline: #3E2E23;
@@ -205,7 +211,8 @@
   --digit-font: 'Fraunces', Georgia, serif;
   --digit-weight: 600;
   --digit-tracking: -0.02em;
-  --digit-scale: 0.86;
+  --digit-scale: 0.80;
+  --digit-optical-y: -0.05em;
 }
 
 /* --------------------------------------------------------------------------
@@ -218,7 +225,7 @@
   --card-bottom: #DBD0B7;
   --digit: #2B211A;
   --accent: #9C7A3C;
-  --on-accent: #EDE4D3;
+  --on-accent: #140F0B;
   --hinge: #B8A88E;
   --muted: #5E503F;
   --outline: #C8B99F;
@@ -231,7 +238,8 @@
   --digit-font: 'Antonio', sans-serif;
   --digit-weight: 700;
   --digit-tracking: 0em;
-  --digit-scale: 1.02;
+  --digit-scale: 0.86;
+  --digit-optical-y: -0.03em;
 }
 
 [data-theme="retro"][data-appearance="dark"] {
@@ -241,7 +249,7 @@
   --card-bottom: #271E18;
   --digit: #F0C060;
   --accent: #9C7A3C;
-  --on-accent: #1E1712;
+  --on-accent: #140F0B;
   --hinge: #0D0906;
   --muted: #A38E78;
   --outline: #443528;
@@ -254,7 +262,8 @@
   --digit-font: 'Antonio', sans-serif;
   --digit-weight: 700;
   --digit-tracking: 0em;
-  --digit-scale: 1.02;
+  --digit-scale: 0.86;
+  --digit-optical-y: -0.03em;
 }
 
 /* --------------------------------------------------------------------------
@@ -279,7 +288,8 @@
   --digit-font: 'Saira Condensed', sans-serif;
   --digit-weight: 600;
   --digit-tracking: -0.01em;
-  --digit-scale: 0.96;
+  --digit-scale: 0.92;
+  --digit-optical-y: -0.04em;
 }
 
 [data-theme="marathon"][data-appearance="dark"] {
@@ -301,7 +311,8 @@
   --digit-font: 'Saira Condensed', sans-serif;
   --digit-weight: 600;
   --digit-tracking: -0.01em;
-  --digit-scale: 0.96;
+  --digit-scale: 0.92;
+  --digit-optical-y: -0.04em;
 }
 
 /* --------------------------------------------------------------------------
@@ -402,7 +413,6 @@ select {
 
 .flip-card-stage {
   position: relative;
-  perspective: 1200px;
   container-type: size;
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
@@ -417,7 +427,7 @@ select {
   width: 100%;
   height: 100%;
   border-radius: var(--card-radius);
-  perspective: 1200px;
+  perspective: 2200px;
   transform-style: preserve-3d;
 }
 
@@ -462,20 +472,34 @@ select {
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--digit);
-  font-size: calc(64cqh * var(--digit-scale));
+  font-size: calc(min(74cqh, 76cqw) * var(--digit-scale));
   white-space: nowrap;
 }
 
+/* Trim font ascender/descender space so the numeral ink sits dead-center on the flip hinge */
+.flip-glyph-text {
+  display: block;
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+@supports not (text-box-trim: trim-both) {
+  .flip-glyph-text {
+    transform: translateY(var(--digit-optical-y, -0.04em));
+  }
+}
+
 .flip-glyph-wide {
-  font-size: calc(48cqh * var(--digit-scale));
+  font-size: calc(min(54cqh, 52cqw) * var(--digit-scale));
 }
 
 .flip-glyph-single {
-  font-size: calc(58cqh * var(--digit-scale));
+  font-size: calc(min(72cqh, 96cqw) * var(--digit-scale));
 }
 
 .flip-glyph-mini {
-  font-size: calc(70cqh * var(--digit-scale));
+  font-size: calc(min(72cqh, 76cqw) * var(--digit-scale));
 }
 
 .flip-half-top .flip-glyph {
@@ -573,25 +597,25 @@ select {
   }
 }
 
-/* Viewport-responsive card size classes (no fixed px dimensions) */
+/* Viewport-responsive card size classes (balanced desktop object + zero mobile overflow) */
 .card-size-pair-2 {
-  width: calc(clamp(124px, min(40vw, 54vh), 540px) * var(--clock-scale));
-  height: calc(clamp(152px, min(46vw, 64vh), 620px) * var(--clock-scale));
+  width: min(44vw, calc(clamp(112px, min(36vw, 45vh), 430px) * var(--clock-scale)));
+  height: min(54vw, calc(clamp(138px, min(43vw, 52vh), 490px) * var(--clock-scale)));
 }
 
 .card-size-pair-3 {
-  width: calc(clamp(90px, min(26.5vw, 42vh), 360px) * var(--clock-scale));
-  height: calc(clamp(122px, min(35vw, 54vh), 480px) * var(--clock-scale));
+  width: min(27vw, calc(clamp(78px, min(25vw, 35vh), 310px) * var(--clock-scale)));
+  height: min(35vw, calc(clamp(104px, min(32vw, 44vh), 390px) * var(--clock-scale)));
 }
 
 .card-size-single-4 {
-  width: calc(clamp(68px, min(20vw, 34vh), 256px) * var(--clock-scale));
-  height: calc(clamp(120px, min(36vw, 56vh), 440px) * var(--clock-scale));
+  width: min(21vw, calc(clamp(62px, min(19vw, 29vh), 230px) * var(--clock-scale)));
+  height: min(34vw, calc(clamp(104px, min(31vw, 46vh), 380px) * var(--clock-scale)));
 }
 
 .card-size-single-6 {
-  width: calc(clamp(46px, min(13vw, 25vh), 178px) * var(--clock-scale));
-  height: calc(clamp(92px, min(25vw, 42vh), 320px) * var(--clock-scale));
+  width: min(13.5vw, calc(clamp(40px, min(12.5vw, 22vh), 160px) * var(--clock-scale)));
+  height: min(23vw, calc(clamp(76px, min(22vw, 37vh), 285px) * var(--clock-scale)));
 }
 
 .card-size-mini {

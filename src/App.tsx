@@ -3,6 +3,7 @@ import { Dock } from './components/Dock';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { playFlipTick } from './engine/sound';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './engine/storage';
+import { useSessionTimers } from './hooks/useSessionTimers';
 import { ClockMode } from './modes/ClockMode';
 import { FocusMode } from './modes/FocusMode';
 import { ScreensaverMode } from './modes/ScreensaverMode';
@@ -31,22 +32,22 @@ const FONT_CSS_MAP: Record<
   'IBM Plex Mono': {
     family: "'IBM Plex Mono', monospace",
     weight: '300',
-    scale: '0.78',
+    scale: '0.92',
   },
   Fraunces: {
     family: "'Fraunces', Georgia, serif",
     weight: '600',
-    scale: '0.86',
+    scale: '0.80',
   },
   Antonio: {
     family: "'Antonio', sans-serif",
     weight: '700',
-    scale: '1.02',
+    scale: '0.86',
   },
   'Saira Condensed': {
     family: "'Saira Condensed', sans-serif",
     weight: '600',
-    scale: '0.96',
+    scale: '0.92',
   },
 };
 
@@ -81,9 +82,17 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
+  const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const prevNonSaverModeRef = useRef<ModeId>(
     settings.mode === 'screensaver' ? 'clock' : settings.mode
   );
+
+  const sessions = useSessionTimers({
+    activeMode: settings.mode,
+    soundEnabled: settings.soundEnabled,
+    focusConfig: settings.focusConfig,
+    marathonConfig: settings.marathonConfig,
+  });
 
   const modeActionsRef = useRef<{
     toggleStartPause: () => void;
@@ -97,19 +106,21 @@ export default function App() {
     []
   );
 
-  // Track last non-screensaver mode so exiting Screensaver returns smoothly
+  // Track last non-screensaver mode and automatically close Settings drawer on Screensaver entry
   useEffect(() => {
-    if (settings.mode !== 'screensaver') {
+    if (settings.mode === 'screensaver') {
+      setDrawerOpen(false);
+    } else {
       prevNonSaverModeRef.current = settings.mode;
     }
   }, [settings.mode]);
 
-  // Persist settings on change
+  // Persist user preferences
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
 
-  // Apply theme, appearance, flip speed, and Custom-only CSS custom properties
+  // Apply theme, appearance, flip speed (including 0.25x slow motion), and Custom-only CSS properties
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', settings.theme);
@@ -143,7 +154,6 @@ export default function App() {
       root.style.setProperty('--digit-weight', fontMeta.weight);
       root.style.setProperty('--digit-scale', fontMeta.scale);
     } else {
-      // Built-in themes are never mutated by Custom overrides
       for (const prop of CUSTOM_CSS_KEYS) {
         root.style.removeProperty(prop);
       }
@@ -151,7 +161,7 @@ export default function App() {
     }
   }, [settings]);
 
-  // Auto-hide bottom icon dock after ~3s without mouse activity
+  // Auto-hide bottom icon dock after ~3s without mouse activity (paused during Screensaver to avoid duplicate idle loops)
   const dockIdleRef = useRef<number | null>(null);
   const bumpDockVisibility = useCallback(() => {
     setDockVisible(true);
@@ -164,6 +174,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (settings.mode === 'screensaver') {
+      if (dockIdleRef.current !== null) {
+        window.clearTimeout(dockIdleRef.current);
+        dockIdleRef.current = null;
+      }
+      return;
+    }
+
     bumpDockVisibility();
     const onMove = () => bumpDockVisibility();
     window.addEventListener('mousemove', onMove, { passive: true });
@@ -171,11 +189,12 @@ export default function App() {
     return () => {
       if (dockIdleRef.current !== null) {
         window.clearTimeout(dockIdleRef.current);
+        dockIdleRef.current = null;
       }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('touchstart', onMove);
     };
-  }, [bumpDockVisibility]);
+  }, [settings.mode, bumpDockVisibility]);
 
   const toggleFullscreen = useCallback(() => {
     try {
@@ -220,6 +239,9 @@ export default function App() {
         }
         return;
       }
+
+      // While modal settings drawer is open, keep keyboard interactions inside the dialog
+      if (drawerOpen) return;
 
       if (key === 't') {
         e.preventDefault();
@@ -288,7 +310,6 @@ export default function App() {
     bumpDockVisibility,
   ]);
 
-  // Clear stale mode actions when switching to Clock or Screensaver
   useEffect(() => {
     if (settings.mode === 'clock' || settings.mode === 'screensaver') {
       modeActionsRef.current = null;
@@ -329,7 +350,7 @@ export default function App() {
 
   return (
     <main
-      className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden"
+      className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-x-hidden"
       style={{ backgroundColor: 'var(--bg)' }}
     >
       {settings.mode === 'clock' && (
@@ -350,13 +371,18 @@ export default function App() {
       {settings.mode === 'timer' && (
         <TimerMode
           theme={activeTheme}
+          timer={sessions.timer}
+          nowMs={sessions.nowMs}
+          breakNotice={sessions.timerBreakNotice}
+          onDismissBreakNotice={sessions.dismissTimerBreakNotice}
+          onSetDuration={sessions.setTimerDuration}
+          onToggleStartPause={sessions.toggleTimer}
+          onReset={sessions.resetTimerSession}
           flipMs={effectiveFlipMs}
           showHinge={showHinge}
-          soundEnabled={settings.soundEnabled}
           userPresets={settings.userPresets}
           onAddPreset={handleAddPreset}
           onRemovePreset={handleRemovePreset}
-          marathonConfig={settings.marathonConfig}
           customNote={customNote}
           startButtonLabel={
             settings.theme === 'custom'
@@ -381,10 +407,15 @@ export default function App() {
       {settings.mode === 'stopwatch' && (
         <StopwatchMode
           theme={activeTheme}
+          stopwatch={sessions.stopwatch}
+          nowMs={sessions.nowMs}
+          breakNotice={sessions.stopwatchBreakNotice}
+          onDismissBreakNotice={sessions.dismissStopwatchBreakNotice}
+          onToggle={sessions.toggleStopwatch}
+          onLap={sessions.lapStopwatch}
+          onReset={sessions.resetStopwatchSession}
           flipMs={effectiveFlipMs}
           showHinge={showHinge}
-          soundEnabled={settings.soundEnabled}
-          marathonConfig={settings.marathonConfig}
           customNote={customNote}
           onCardFlip={handleCardFlip}
           registerActions={registerModeActions}
@@ -394,9 +425,15 @@ export default function App() {
       {settings.mode === 'focus' && (
         <FocusMode
           theme={activeTheme}
+          focus={sessions.focus}
+          nowMs={sessions.nowMs}
+          phaseNotice={sessions.focusPhaseNotice}
+          onToggle={sessions.toggleFocus}
+          onReset={sessions.resetFocusPhase}
+          onSelectPhase={sessions.selectFocusPhase}
+          onSkip={sessions.skipFocusPhase}
           flipMs={effectiveFlipMs}
           showHinge={showHinge}
-          soundEnabled={settings.soundEnabled}
           focusConfig={settings.focusConfig}
           customNote={customNote}
           onCardFlip={handleCardFlip}
@@ -410,6 +447,7 @@ export default function App() {
           appearance={settings.appearance}
           use24Hour={settings.use24Hour}
           showSeconds={settings.showSeconds}
+          showDate={settings.showDate}
           flipMs={effectiveFlipMs}
           showHinge={showHinge}
           customNote={customNote}
@@ -424,13 +462,18 @@ export default function App() {
         />
       )}
 
-      {/* Auto-hiding bottom-center icon dock (hidden during Screensaver) */}
       {settings.mode !== 'screensaver' && (
         <Dock
           mode={settings.mode}
           appearance={settings.appearance}
           visible={dockVisible}
           drawerOpen={drawerOpen}
+          runningModes={{
+            timer: sessions.timer.status === 'running',
+            stopwatch: sessions.stopwatch.running,
+            focus: sessions.focus.status === 'running',
+          }}
+          settingsTriggerRef={settingsTriggerRef}
           onSelectMode={(mode) => setSettings((p) => ({ ...p, mode }))}
           onToggleAppearance={() =>
             setSettings((p) => ({
@@ -446,6 +489,7 @@ export default function App() {
       <SettingsDrawer
         open={drawerOpen}
         settings={settings}
+        returnFocusRef={settingsTriggerRef}
         onClose={() => setDrawerOpen(false)}
         onUpdateSettings={setSettings}
         onResetDefaults={() => setSettings(DEFAULT_SETTINGS)}

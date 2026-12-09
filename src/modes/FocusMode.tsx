@@ -1,26 +1,25 @@
 import { RotateCcw, SkipForward } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TimepieceDisplay } from '../components/TimepieceDisplay';
-import { playFinishTone } from '../engine/sound';
 import {
-  advanceFocusPhase,
-  createFocusState,
   determineTimerCardCount,
   formatTimerDisplay,
   getFocusRemainingMs,
-  getPhaseDurationMs,
-  pauseFocus,
-  startFocus,
-  syncFocusState,
   type FocusState,
 } from '../engine/timing';
 import type { FocusConfig, FocusPhase, ThemeDefinition, TimeGroup } from '../types';
 
 interface FocusModeProps {
   theme: ThemeDefinition;
+  focus: FocusState;
+  nowMs: number;
+  phaseNotice: string | null;
+  onToggle: () => void;
+  onReset: () => void;
+  onSelectPhase: (phase: FocusPhase) => void;
+  onSkip: () => void;
   flipMs: number;
   showHinge: boolean;
-  soundEnabled: boolean;
   focusConfig: FocusConfig;
   customNote?: string;
   onCardFlip: () => void;
@@ -38,127 +37,47 @@ const PHASE_LABELS: Record<FocusPhase, string> = {
 
 export function FocusMode({
   theme,
+  focus,
+  nowMs,
+  phaseNotice,
+  onToggle,
+  onReset,
+  onSelectPhase,
+  onSkip,
   flipMs,
   showHinge,
-  soundEnabled,
   focusConfig,
   customNote,
   onCardFlip,
   registerActions,
 }: FocusModeProps) {
-  const [focus, setFocus] = useState<FocusState>(() =>
-    createFocusState(focusConfig)
-  );
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [phaseNotice, setPhaseNotice] = useState<string | null>(null);
-
-  // Sync idle duration when user adjusts Focus settings in drawer
-  useEffect(() => {
-    setFocus((current) => {
-      if (current.status !== 'idle') return current;
-      const nextTotal = getPhaseDurationMs(current.phase, focusConfig);
-      if (nextTotal === current.totalMs) return current;
-      return {
-        ...current,
-        totalMs: nextTotal,
-        pausedRemainingMs: nextTotal,
-      };
-    });
-  }, [
-    focusConfig.focusMinutes,
-    focusConfig.shortBreakMinutes,
-    focusConfig.longBreakMinutes,
-    focusConfig,
-  ]);
+  const [pendingPhase, setPendingPhase] = useState<FocusPhase | null>(null);
 
   useEffect(() => {
-    if (focus.status !== 'running') return;
-
-    const tick = () => {
-      const now = Date.now();
-      setNowMs(now);
-      setFocus((current) => {
-        const result = syncFocusState(current, focusConfig, now);
-        if (result.phaseCompleted) {
-          if (soundEnabled) playFinishTone();
-          setPhaseNotice(
-            focusConfig.autoStartNext
-              ? `Started ${PHASE_LABELS[result.state.phase].toLowerCase()}.`
-              : `${PHASE_LABELS[result.state.phase]} ready.`
-          );
-        }
-        return result.state;
-      });
-    };
-
-    tick();
-    const id = window.setInterval(tick, 200);
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [focus.status, focusConfig, soundEnabled]);
-
-  const handleToggle = useCallback(() => {
-    const now = Date.now();
-    setNowMs(now);
-    setPhaseNotice(null);
-    setFocus((current) =>
-      current.status === 'running'
-        ? pauseFocus(current, now)
-        : startFocus(current, now)
-    );
-  }, []);
-
-  const handleReset = useCallback(() => {
-    setPhaseNotice(null);
-    setFocus((current) => {
-      const total = getPhaseDurationMs(current.phase, focusConfig);
-      return {
-        ...current,
-        status: 'idle',
-        totalMs: total,
-        endTimestamp: null,
-        pausedRemainingMs: total,
-      };
-    });
-  }, [focusConfig]);
-
-  const handleSelectPhase = useCallback(
-    (phase: FocusPhase) => {
-      setPhaseNotice(null);
-      const total = getPhaseDurationMs(phase, focusConfig);
-      setFocus((current) => ({
-        ...current,
-        phase,
-        status: 'idle',
-        totalMs: total,
-        endTimestamp: null,
-        pausedRemainingMs: total,
-      }));
-    },
-    [focusConfig]
-  );
-
-  const handleSkip = useCallback(() => {
-    setPhaseNotice(null);
-    setFocus((current) =>
-      advanceFocusPhase(current, focusConfig, Date.now(), false)
-    );
-  }, [focusConfig]);
+    if (focus.status !== 'running') {
+      setPendingPhase(null);
+    }
+  }, [focus.status]);
 
   useEffect(() => {
     registerActions({
-      toggleStartPause: handleToggle,
-      reset: handleReset,
+      toggleStartPause: onToggle,
+      reset: () => {
+        setPendingPhase(null);
+        onReset();
+      },
     });
-  }, [registerActions, handleToggle, handleReset]);
+  }, [registerActions, onToggle, onReset]);
+
+  const handlePhaseClick = (phase: FocusPhase) => {
+    if (phase === focus.phase) return;
+    if (focus.status === 'running') {
+      setPendingPhase(phase);
+      return;
+    }
+    setPendingPhase(null);
+    onSelectPhase(phase);
+  };
 
   const remainingMs = getFocusRemainingMs(focus, nowMs);
   const cardCount = determineTimerCardCount(focus.totalMs);
@@ -185,10 +104,10 @@ export function FocusMode({
   const currentInCycle = (focus.completedSessions % target) + 1;
 
   return (
-    <div className="flex w-full flex-col items-center justify-center gap-5 px-4 pb-16">
-      {/* Quiet phase switcher */}
+    <div className="flex w-full max-w-full flex-col items-center justify-center gap-5 px-4 py-6 pb-16">
+      {/* Symmetrical quiet phase switcher */}
       <div
-        className="flex items-center gap-5 text-xs font-medium"
+        className="grid w-full max-w-[300px] grid-cols-3 text-center text-xs font-medium"
         role="tablist"
         aria-label="Focus phase"
       >
@@ -200,8 +119,8 @@ export function FocusMode({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => handleSelectPhase(phase)}
-              className="cursor-pointer pb-1 transition-colors"
+              onClick={() => handlePhaseClick(phase)}
+              className="mx-auto cursor-pointer px-1 pb-1.5 whitespace-nowrap transition-colors"
               style={{
                 color: active ? 'var(--digit)' : 'var(--muted)',
                 borderBottom: active
@@ -231,12 +150,86 @@ export function FocusMode({
         }}
       />
 
-      <div className="flex flex-col items-center gap-2.5">
-        <div className="flex items-center gap-2.5">
+      {pendingPhase !== null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-center gap-3 rounded-lg px-3.5 py-2 text-xs"
+          style={{
+            backgroundColor: 'var(--card)',
+            border: '1px solid var(--outline)',
+            color: 'var(--digit)',
+          }}
+        >
+          <span>Switch to {PHASE_LABELS[pendingPhase].toLowerCase()}?</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectPhase(pendingPhase);
+                setPendingPhase(null);
+              }}
+              className="cursor-pointer rounded px-2.5 py-1 font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--accent)',
+                color: 'var(--on-accent)',
+              }}
+            >
+              Switch
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingPhase(null)}
+              className="cursor-pointer rounded px-2 py-1 transition-opacity hover:opacity-80"
+              style={{
+                color: 'var(--muted)',
+                border: '1px solid var(--outline)',
+              }}
+            >
+              Stay
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex w-full max-w-[360px] flex-col items-center gap-3">
+        {/* Thin session progress hairline */}
+        <div
+          className="h-[3px] w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: 'var(--outline)' }}
+          aria-hidden="true"
+        >
+          <div
+            className="h-full transition-[width] duration-200 ease-out"
+            style={{
+              width: `${Math.round(progressRatio * 100)}%`,
+              backgroundColor: 'var(--accent)',
+            }}
+          />
+        </div>
+
+        <div className="grid w-full max-w-[300px] grid-cols-[1fr_auto_1fr] items-center gap-3">
           <button
             type="button"
-            onClick={handleToggle}
-            className="cursor-pointer rounded-full px-6 py-2 text-sm font-medium whitespace-nowrap transition-opacity hover:opacity-90"
+            onClick={() => {
+              setPendingPhase(null);
+              onReset();
+            }}
+            aria-label="Reset current phase"
+            title="Reset (R)"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center justify-self-end rounded-full transition-opacity hover:opacity-80"
+            style={{
+              backgroundColor: 'var(--card)',
+              color: 'var(--digit)',
+              border: '1px solid var(--outline)',
+            }}
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggle}
+            className="cursor-pointer rounded-full px-7 py-2.5 text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
             style={{
               backgroundColor: 'var(--accent)',
               color: 'var(--on-accent)',
@@ -251,25 +244,13 @@ export function FocusMode({
 
           <button
             type="button"
-            onClick={handleReset}
-            aria-label="Reset current phase"
-            title="Reset (R)"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-80"
-            style={{
-              backgroundColor: 'var(--card)',
-              color: 'var(--digit)',
-              border: '1px solid var(--outline)',
+            onClick={() => {
+              setPendingPhase(null);
+              onSkip();
             }}
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSkip}
             aria-label="Skip to next phase"
             title="Next phase"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-80"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center justify-self-start rounded-full transition-opacity hover:opacity-80"
             style={{
               backgroundColor: 'var(--card)',
               color: 'var(--digit)',
@@ -281,13 +262,15 @@ export function FocusMode({
         </div>
 
         <p
+          role="status"
+          aria-live="polite"
           className="text-xs tabular-nums select-none"
           style={{
             fontFamily: 'var(--mono-font)',
             color: 'var(--muted)',
           }}
         >
-          Session {currentInCycle} of {target}
+          Session {currentInCycle} of {target} · {PHASE_LABELS[focus.phase]}
           {phaseNotice ? ` · ${phaseNotice}` : ''}
         </p>
       </div>

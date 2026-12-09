@@ -1,0 +1,1096 @@
+# FLIPPY CLOCK — COMPLETE EXISTING APPLICATION UPGRADE, BUG FIXES & UI/UX OVERHAUL
+
+## YOUR ROLE
+
+Act as a senior software engineer, frontend architect, professional UI/UX designer, accessibility specialist, performance engineer, and QA tester.
+
+You are working on my existing application: **FLIPPY CLOCK**.
+
+This application has already been developed. It has an existing codebase, visual identity, design system, components, features, and functionality.
+
+Your responsibility is to thoroughly inspect the existing application and transform it into a more polished, reliable, professional, and production-ready version.
+
+**You are improving an existing product. You are NOT building a new product.**
+
+I want you to approach this as if you have been hired to improve an existing application professionally.
+
+---
+
+# PART 1 — UNDERSTAND AND PRESERVE THE EXISTING APPLICATION
+
+Before modifying anything, inspect the entire project.
+
+Examine:
+
+- The project structure.
+- All source files.
+- Existing React components.
+- Application state management.
+- Styling and CSS architecture.
+- Theme registry and design tokens.
+- Clock and timing engines.
+- Local storage implementation.
+- Animation implementation.
+- Screensaver lifecycle.
+- Existing tests.
+- Package dependencies.
+- Configuration files.
+- Existing design references and assets.
+
+Understand how the individual components communicate and how the application works as a complete product.
+
+### Existing application features
+
+The current application includes functionality such as:
+
+- Flip clock.
+- Clock display customization.
+- Multiple visual themes.
+- Timer.
+- Stopwatch.
+- Focus mode.
+- Screensaver mode.
+- Settings drawer.
+- Dock/navigation.
+- Sound functionality.
+- Customization and persistence.
+
+The existing project also contains a theme system with styles such as Classic, Cozy, Retro, Marathon, and other supported variants.
+
+Inspect the actual implementation to determine the complete feature list. Do not assume that this list is exhaustive.
+
+### Strict preservation requirements
+
+1. Do not rebuild the application from scratch.
+2. Do not replace the existing codebase with a new template.
+3. Do not unnecessarily change the framework or libraries.
+4. Do not remove existing features.
+5. Do not replace existing components without a clear technical reason.
+6. Do not discard existing design assets or reference materials.
+7. Do not remove functionality just because it is difficult to maintain.
+8. Do not replace the existing visual identity with a generic dashboard.
+9. Preserve existing working functionality while improving it.
+10. Make changes directly within the existing project.
+
+If you identify a better implementation for an existing feature, improve the existing implementation rather than creating a disconnected replacement.
+
+If a proposed change could break existing functionality, identify the risk and handle it carefully.
+
+---
+
+# PART 2 — COMPLETE FUNCTIONALITY AUDIT AND FIXES
+
+Inspect every mode individually and test how they interact with the rest of the application.
+
+## 2.1 Clock mode
+
+The clock is the central identity of FLIPPY CLOCK.
+
+Verify and improve:
+
+- Accurate real-time updates.
+- 12-hour and 24-hour formats.
+- AM/PM display.
+- Date display.
+- Seconds visibility.
+- Clock customization settings.
+- Theme integration.
+- Font selection.
+- Digit alignment.
+- Flip animation synchronization.
+- Correct behaviour when the browser tab becomes inactive.
+- Correct behaviour when returning to the application.
+- Display scaling.
+- Responsive behaviour.
+
+The clock must always display accurate time.
+
+Avoid unnecessary re-renders or updates that provide no visible benefit.
+
+If the clock uses an animation to change digits, ensure that the animation represents the actual time transition rather than an independent timer that can drift.
+
+## 2.2 Timer mode
+
+Thoroughly inspect the existing timer engine and interface.
+
+Verify:
+
+- Starting a timer.
+- Pausing a timer.
+- Resuming a timer.
+- Resetting a timer.
+- Selecting presets.
+- Custom duration selection.
+- Countdown accuracy.
+- Timer completion.
+- Completion sound.
+- Notifications, if supported.
+- Display formatting.
+- Theme consistency.
+- State restoration.
+
+### Important timer issue to investigate
+
+Review the behaviour when selecting a preset while a timer is already running.
+
+A preset selection should not accidentally replace or interrupt an active countdown.
+
+Implement sensible behaviour:
+- Clearly indicate that a timer is active.
+- Avoid accidental state destruction.
+- Require an intentional action if replacing an active timer is potentially disruptive.
+- Keep the interaction intuitive.
+
+### Timing reliability
+
+Use timestamp-based calculations where appropriate instead of relying on decrementing intervals.
+
+Ensure:
+- The countdown does not drift.
+- Browser throttling does not corrupt the remaining time.
+- Pausing and resuming are accurate.
+- Duplicate intervals cannot occur.
+- Stale callbacks cannot update outdated state.
+- Timers are cleaned up correctly.
+
+## 2.3 Stopwatch mode
+
+Review the complete stopwatch implementation.
+
+Verify:
+
+- Start.
+- Pause.
+- Resume.
+- Reset.
+- Lap functionality, if implemented.
+- Elapsed time accuracy.
+- Centisecond display.
+- Formatting.
+- State preservation.
+
+### Performance improvement
+
+If the stopwatch currently uses requestAnimationFrame continuously, determine whether that is necessary.
+
+Do not run expensive or unnecessary updates when a simpler scheduling mechanism can provide the required visual accuracy.
+
+However, do not sacrifice the smoothness or precision of the displayed stopwatch.
+
+### State preservation
+
+Investigate whether switching to another mode causes the stopwatch to reset because its component unmounts.
+
+If so, improve the state architecture so that switching modes does not unexpectedly destroy the active stopwatch session.
+
+Consider appropriate persistence across refreshes, while distinguishing between temporary session state and long-term preferences.
+
+## 2.4 Focus mode
+
+Inspect the complete focus-session experience.
+
+Verify:
+
+- Starting a session.
+- Pausing.
+- Resuming.
+- Resetting.
+- Session completion.
+- Progress indication.
+- Remaining-time display.
+- Focus/break transitions, if implemented.
+- Sound feedback.
+- Session state.
+
+Ensure that the focus timer remains accurate and does not depend on unreliable interval decrementing.
+
+Review whether the current local component state causes session progress to disappear when switching modes.
+
+Improve the state architecture where necessary.
+
+The interface should make the current session and remaining time immediately understandable.
+
+Avoid unnecessary clutter.
+
+## 2.5 Screensaver mode
+
+This mode requires particularly careful lifecycle testing.
+
+Inspect:
+
+- Entering screensaver mode.
+- Exiting screensaver mode.
+- Fullscreen behaviour.
+- Idle detection.
+- Wake Lock functionality.
+- Visibility changes.
+- Event listener cleanup.
+- Timer cleanup.
+- Returning to the main application.
+- Theme behaviour.
+- Clock display.
+- User interaction.
+
+### Fullscreen lifecycle
+
+Ensure the application only exits fullscreen when appropriate.
+
+Do not accidentally exit fullscreen if fullscreen was activated externally or belongs to another interaction.
+
+Handle browser restrictions and fullscreen API failures gracefully.
+
+### Wake Lock lifecycle
+
+Review the Wake Lock implementation carefully.
+
+Ensure:
+- Wake Lock is requested only when appropriate.
+- Unsupported browsers are handled gracefully.
+- Wake Lock is released when no longer needed.
+- Visibility changes are handled correctly.
+- Reacquisition does not create duplicate or stale references.
+- Cleanup is reliable.
+
+### Idle detection
+
+Ensure idle detection works consistently.
+
+Avoid duplicated event listeners and timers.
+
+Make sure entering screensaver mode does not create multiple independent idle-detection loops.
+
+### Return behaviour
+
+When exiting screensaver mode:
+- Restore the previous application state.
+- Preserve appropriate settings.
+- Avoid unexpected mode changes.
+- Prevent duplicate clock updates.
+- Ensure the application remains interactive.
+
+---
+
+# PART 3 — STATE MANAGEMENT AND DATA PERSISTENCE
+
+Inspect how application state is currently distributed between components.
+
+Identify state that should survive:
+
+- Switching modes.
+- Opening and closing settings.
+- Entering screensaver mode.
+- Refreshing the page.
+- Closing and reopening the application, where appropriate.
+
+### Specific areas to investigate
+
+- Stopwatch state stored inside a mode component.
+- Focus state stored inside a mode component.
+- Timer state.
+- Theme preferences.
+- Clock preferences.
+- Sound preferences.
+- Display customization.
+- User-selected settings.
+
+### Improve state architecture
+
+Where necessary, move important shared state to a suitable persistent parent or shared state layer.
+
+Avoid unnecessary global state.
+
+Use the simplest architecture that reliably supports the application's requirements.
+
+Clearly distinguish:
+
+1. Temporary component state.
+2. Application-wide session state.
+3. Persisted user preferences.
+4. Data that should survive a page refresh.
+
+### Local storage improvements
+
+Inspect the existing storage implementation.
+
+Improve:
+
+- Data validation.
+- Default values.
+- Missing-property handling.
+- Corrupted-data recovery.
+- Type safety.
+- Versioning and migration where appropriate.
+- Safe fallback behaviour.
+
+The application must not crash because stored settings are incomplete or invalid.
+
+Do not silently overwrite valid user settings unnecessarily.
+
+---
+
+# PART 4 — COMPLETE UI/UX AUDIT AND REDESIGN
+
+The goal is to make the existing application look and feel like a professionally designed desktop application.
+
+Do not perform superficial changes.
+
+Evaluate the actual experience of using the application.
+
+Inspect the following throughout every mode:
+
+- Visual hierarchy.
+- Typography.
+- Font sizes.
+- Font weights.
+- Spacing.
+- Alignment.
+- Component proportions.
+- Border radius.
+- Shadows.
+- Colour consistency.
+- Iconography.
+- Button sizing.
+- Control placement.
+- Hover states.
+- Focus states.
+- Active states.
+- Disabled states.
+- Transitions.
+- Animations.
+- Readability.
+- Responsive behaviour.
+
+Maintain the existing design direction and improve it rather than replacing it.
+
+## 4.1 Main clock interface
+
+The flip clock should be the visual centre of the application.
+
+Improve:
+
+- Digit proportions.
+- Flip-card width and height.
+- Card depth.
+- Digit positioning.
+- Horizontal spacing.
+- Vertical alignment.
+- AM/PM placement.
+- Date placement.
+- Clock positioning.
+- Background treatment.
+- Typography.
+- Responsive scaling.
+
+The clock should feel balanced rather than oversized or cramped.
+
+The flip animation should feel intentional, smooth, and visually satisfying.
+
+Do not introduce unnecessary decoration that distracts from the clock.
+
+## 4.2 Dock and navigation
+
+Review the existing dock and all navigation interactions.
+
+Improve:
+
+- Icon consistency.
+- Active mode indication.
+- Hover feedback.
+- Tooltips.
+- Button sizing.
+- Spacing.
+- Alignment.
+- Selected states.
+- Accessibility.
+- Navigation clarity.
+
+Users should immediately understand which mode is active.
+
+Navigation should feel responsive and polished without unnecessary animation.
+
+## 4.3 Settings drawer
+
+Treat the settings drawer as an important part of the product.
+
+Review its existing structure and redesign it where necessary.
+
+Organize settings into intuitive sections such as:
+
+- Appearance.
+- Themes.
+- Clock.
+- Display.
+- Animation.
+- Sound.
+- Timer.
+- Focus.
+- Customization.
+- General.
+
+Use the actual available features. Do not create empty categories or duplicate existing settings.
+
+Improve:
+
+- Section navigation.
+- Visual grouping.
+- Spacing.
+- Typography.
+- Labels.
+- Descriptions.
+- Toggle controls.
+- Selectors.
+- Sliders.
+- Buttons.
+- Theme previews.
+- Selected states.
+- Scroll behaviour.
+- Drawer dimensions.
+- Closing behaviour.
+
+Make the settings experience easy to understand even for a first-time user.
+
+### Accessibility and interaction
+
+Implement or improve:
+
+- Correct dialog semantics.
+- Keyboard navigation.
+- Escape key support.
+- Focus trapping where appropriate.
+- Focus restoration after closing.
+- Accessible labels.
+- Visible keyboard focus.
+- Appropriate ARIA attributes.
+
+Investigate whether the settings drawer remains open when entering screensaver mode.
+
+Ensure the behaviour is intentional and consistent.
+
+## 4.4 Timer interface
+
+Improve the timer's overall presentation.
+
+Focus on:
+
+- Clear remaining-time display.
+- Visually balanced controls.
+- Easy preset selection.
+- Clear active/paused states.
+- Proper progress feedback.
+- Completion feedback.
+- Consistent button hierarchy.
+- Readable duration controls.
+
+Primary actions should be immediately understandable.
+
+Avoid placing too many controls at the same visual priority.
+
+## 4.5 Stopwatch interface
+
+Improve:
+
+- Elapsed-time readability.
+- Button hierarchy.
+- Lap presentation, if available.
+- Active/paused indicators.
+- Spacing.
+- Layout proportions.
+- Visual consistency with the clock and timer.
+
+The interface should feel like part of the same application, not a separate tool.
+
+## 4.6 Focus interface
+
+Improve:
+
+- Remaining-time visibility.
+- Session progress.
+- Session status.
+- Primary controls.
+- Focus/break distinction.
+- Completion feedback.
+- Overall visual calmness.
+
+Do not overcomplicate the focus experience.
+
+The interface should encourage concentration rather than becoming another source of distraction.
+
+## 4.7 Screensaver interface
+
+The screensaver should feel intentional and visually refined.
+
+Review:
+
+- Clock positioning.
+- Digit size.
+- Background.
+- Contrast.
+- Date and secondary information.
+- Theme integration.
+- Fullscreen presentation.
+- Minimal visual distractions.
+
+Preserve the intended screensaver aesthetic.
+
+---
+
+# PART 5 — THEME SYSTEM AND VISUAL IDENTITY
+
+The application already has an existing theme registry.
+
+Inspect the actual theme definitions and preserve the individual character of each theme.
+
+Review all existing variants, including:
+
+- Classic.
+- Cozy.
+- Retro.
+- Marathon.
+- Minimal or other variants present in the code.
+- Custom theme functionality, if implemented.
+
+Do not assume that every theme uses identical visual rules.
+
+### Theme consistency
+
+For each theme, verify:
+
+- Background colours.
+- Foreground colours.
+- Accent colours.
+- Secondary text.
+- Card colours.
+- Borders.
+- Shadows.
+- Buttons.
+- Icons.
+- Settings panels.
+- Navigation.
+- Timer controls.
+- Focus interface.
+- Screensaver.
+
+Remove unnecessary hardcoded colours where design tokens should be used.
+
+Use the existing theme architecture wherever possible.
+
+### Contrast and readability
+
+Pay particular attention to contrast in Cozy and Retro themes.
+
+Check normal text, secondary text, controls, and interactive elements.
+
+Aim for WCAG AA contrast:
+- 4.5:1 for normal-sized text.
+- 3:1 for large text and applicable non-text UI elements.
+
+Do not change colours blindly. Preserve the theme's character while making necessary accessibility improvements.
+
+### Theme previews
+
+Improve the way users preview themes.
+
+A preview should communicate the actual visual identity of the theme before selection.
+
+Ensure theme switching updates the entire application consistently.
+
+### Custom theme
+
+If custom theme functionality already exists, inspect and improve it.
+
+Verify:
+- Custom colour selection.
+- Preview behaviour.
+- Saving preferences.
+- Resetting to defaults.
+- Switching between predefined and custom themes.
+
+Do not remove existing customization capabilities.
+
+---
+
+# PART 6 — ANIMATION AND MICRO-INTERACTIONS
+
+Review every animation in the application.
+
+This includes:
+
+- Flip-card animations.
+- Mode transitions.
+- Dock interactions.
+- Settings drawer transitions.
+- Button feedback.
+- Hover animations.
+- Theme transitions.
+- Screensaver transitions.
+- Progress animations.
+
+### Animation quality
+
+Ensure animations are:
+
+- Smooth.
+- Consistent.
+- Purposeful.
+- Short enough not to delay interaction.
+- Appropriate to the visual identity.
+
+Avoid excessive motion.
+
+Prevent animations from causing layout shifts or timing inaccuracies.
+
+### Reduced-motion support
+
+Inspect the existing reduced-motion CSS and JavaScript behaviour.
+
+If the user prefers reduced motion:
+
+- Disable or simplify unnecessary movement.
+- Keep all functionality working.
+- Ensure the clock continues updating.
+- Ensure no animation state causes delayed or missing digit updates.
+- Do not hide essential content.
+
+Reduced motion must change presentation, not functionality.
+
+---
+
+# PART 7 — RESPONSIVE DESIGN
+
+The application is desktop-first, but it should remain usable across screen sizes.
+
+Inspect and test:
+
+- Large desktop.
+- Standard desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+### Areas to improve
+
+- Clock scaling.
+- Flip-card sizing.
+- Dock positioning.
+- Settings drawer dimensions.
+- Navigation.
+- Button sizing.
+- Text wrapping.
+- Spacing.
+- Screen edges.
+- Overflow.
+- Screensaver presentation.
+
+Check for horizontal overflow and clipped content.
+
+Pay attention to CSS minimum widths and clamp() calculations that could make the clock or controls exceed smaller viewports.
+
+Do not simply hide content to solve overflow.
+
+Ensure the layout adapts properly while preserving the desktop experience.
+
+---
+
+# PART 8 — ACCESSIBILITY
+
+Perform a complete accessibility review.
+
+Inspect and improve:
+
+- Semantic HTML.
+- Heading hierarchy.
+- Button semantics.
+- Accessible names.
+- Keyboard navigation.
+- Focus visibility.
+- Dialog behaviour.
+- Screen-reader labels.
+- Contrast.
+- Reduced-motion support.
+- Form labels.
+- Interactive control states.
+
+Ensure interactive controls are usable without a mouse.
+
+Avoid unnecessary ARIA attributes when semantic HTML already provides the required behaviour.
+
+---
+
+# PART 9 — PERFORMANCE AND TECHNICAL QUALITY
+
+Review the entire codebase for technical weaknesses.
+
+Look for:
+
+- Unnecessary React re-renders.
+- Unnecessary state updates.
+- Excessive intervals.
+- Excessive requestAnimationFrame usage.
+- Duplicate timers.
+- Memory leaks.
+- Event listener leaks.
+- Uncleaned timeouts.
+- Stale closures.
+- Unnecessary effects.
+- Repeated calculations.
+- Duplicated CSS.
+- Inconsistent design tokens.
+- Unnecessary dependencies.
+- Unused components.
+- Unused imports.
+- Poor component boundaries.
+
+### Timing performance
+
+Use appropriate timing mechanisms for each mode.
+
+Do not use an interval as the source of truth for elapsed time or remaining time when timestamps provide a more reliable solution.
+
+Use scheduling only to update the visible interface.
+
+### Dependency review
+
+Inspect package.json and the existing dependencies.
+
+Identify unused or unnecessary dependencies.
+
+Do not remove packages simply because they are not imported directly in an obvious location.
+
+Check configuration, scripts, and indirect usage before proposing removal.
+
+Do not install new dependencies unless they provide a clear benefit.
+
+### Maintainability
+
+Improve code readability and structure where necessary.
+
+Avoid:
+- Giant components.
+- Duplicated business logic.
+- Hardcoded values that belong in configuration.
+- Unnecessary abstractions.
+- Overengineering.
+- Rewriting stable code without a reason.
+
+Use clear naming and consistent coding conventions.
+
+---
+
+# PART 10 — TESTING AND REGRESSION PREVENTION
+
+Do not assume that the application works because it compiles.
+
+Inspect existing tests and add meaningful coverage for important functionality.
+
+### Timing tests
+
+Test:
+
+- Time calculations.
+- Timer duration calculations.
+- Pause and resume.
+- Countdown completion.
+- Stopwatch elapsed time.
+- Clock formatting.
+- Background-tab behaviour where testable.
+
+### State tests
+
+Test:
+
+- Mode switching.
+- State preservation.
+- Settings persistence.
+- Theme persistence.
+- Storage validation.
+- Corrupted storage recovery.
+
+### UI tests
+
+Test:
+
+- Settings drawer.
+- Dock navigation.
+- Theme selection.
+- Timer controls.
+- Stopwatch controls.
+- Focus controls.
+- Screensaver entry and exit.
+
+### Regression testing
+
+After every implementation stage, verify that existing functionality remains intact.
+
+Run:
+
+- Existing test suite.
+- New relevant tests.
+- Type checking.
+- Production build.
+
+If browser testing is available, test actual interactions in the running application.
+
+Do not report tests as successful unless they have actually been executed.
+
+Clearly identify any tests that could not be run.
+
+---
+
+# PART 11 — DOCUMENTATION AND RELEASE READINESS
+
+Inspect the existing documentation.
+
+Improve or create a README if one is missing or incomplete.
+
+The documentation should explain:
+
+- What FLIPPY CLOCK is.
+- Main features.
+- Available modes.
+- Available themes.
+- Customization.
+- Project setup.
+- Development commands.
+- Build commands.
+- Relevant configuration.
+- Browser compatibility limitations, where applicable.
+
+Ensure the project can be set up and run by another developer using the documented instructions.
+
+Do not expose private credentials or environment variables.
+
+Review .env.example and ensure it contains only appropriate placeholders.
+
+Prepare the application for a clean production build.
+
+---
+
+# PART 12 — IMPLEMENTATION ROADMAP
+
+Do not attempt to change everything randomly in one pass.
+
+Work through the following stages in order.
+
+## STAGE 1 — COMPLETE EXISTING PROJECT AUDIT
+
+Inspect the entire application.
+
+Deliver a report containing:
+
+1. Existing architecture.
+2. Existing modes and features.
+3. Existing theme system.
+4. Current state management.
+5. Confirmed functional bugs.
+6. Potential functional issues.
+7. UI/UX weaknesses.
+8. Accessibility problems.
+9. Performance issues.
+10. Recommended implementation order.
+
+Classify findings as:
+
+- Critical.
+- High priority.
+- Medium priority.
+- Low priority.
+
+Distinguish confirmed bugs from suspected issues.
+
+**Do not start rewriting the application before completing this audit.**
+
+## STAGE 2 — CRITICAL FUNCTIONALITY AND RELIABILITY
+
+Address:
+
+- Timer reliability.
+- Stopwatch reliability.
+- Focus session reliability.
+- Mode-switching state loss.
+- Fullscreen lifecycle.
+- Wake Lock lifecycle.
+- Idle detection.
+- Timer preset behaviour.
+- Storage validation.
+- Event and interval cleanup.
+
+Preserve the existing interface as much as possible during this stage.
+
+## STAGE 3 — UI/UX OVERHAUL
+
+Improve:
+
+- Main clock interface.
+- Flip-card design.
+- Dock.
+- Navigation.
+- Settings drawer.
+- Timer interface.
+- Stopwatch interface.
+- Focus interface.
+- Screensaver interface.
+
+Keep the existing visual identity.
+
+## STAGE 4 — THEMES AND CUSTOMIZATION
+
+Improve:
+
+- Theme consistency.
+- Colour tokens.
+- Contrast.
+- Theme previews.
+- Customization.
+- Settings persistence.
+- Light/dark variants where supported.
+
+## STAGE 5 — ANIMATION AND RESPONSIVENESS
+
+Improve:
+
+- Flip animations.
+- Micro-interactions.
+- Mode transitions.
+- Reduced-motion behaviour.
+- Desktop layout.
+- Tablet layout.
+- Mobile layout.
+
+## STAGE 6 — ACCESSIBILITY AND PERFORMANCE
+
+Improve:
+
+- Keyboard navigation.
+- Focus management.
+- Semantic HTML.
+- Accessible labels.
+- Screen-reader support.
+- React performance.
+- Timer cleanup.
+- Memory management.
+- CSS efficiency.
+
+## STAGE 7 — TESTING AND FINAL POLISH
+
+Run the test suite.
+
+Run type checking.
+
+Run the production build.
+
+Test all existing modes.
+
+Verify that all existing features still work.
+
+Fix regressions.
+
+Review the final application as a real user would.
+
+Complete the documentation.
+
+---
+
+# PART 13 — STRICT IMPLEMENTATION RULES
+
+These requirements apply throughout the entire project.
+
+1. Work directly on the existing FLIPPY CLOCK codebase.
+2. Never generate a replacement application.
+3. Never discard the existing architecture without a strong technical reason.
+4. Never remove working features without explicit justification.
+5. Never silently replace the visual identity.
+6. Never add unnecessary dependencies.
+7. Never leave placeholder functionality.
+8. Never claim an untested feature works.
+9. Never introduce duplicate timing systems.
+10. Never ignore cleanup of timers, listeners, or asynchronous operations.
+11. Never sacrifice functionality for visual appearance.
+12. Never sacrifice visual quality unnecessarily for technical simplicity.
+13. Never make changes unrelated to the application's improvement.
+14. Never overwrite existing user settings unnecessarily.
+15. Preserve the original project structure wherever practical.
+16. Keep changes understandable and maintainable.
+17. Explain major architectural changes.
+18. Check for regressions after each stage.
+
+If you discover that a recommendation from this prompt is already implemented correctly, do not rewrite it just to make a change. Verify it and leave it intact.
+
+If a recommendation is incompatible with the current architecture, explain the issue and propose the safest alternative.
+
+---
+
+# PART 14 — COMPLETION REQUIREMENTS
+
+The project is not finished merely because the visual appearance has improved.
+
+The final application should satisfy the following:
+
+### Functionality
+- Clock works correctly.
+- Timer works correctly.
+- Stopwatch works correctly.
+- Focus mode works correctly.
+- Screensaver works correctly.
+- Mode switching is reliable.
+- Settings persist appropriately.
+- Themes work consistently.
+- No important feature has been lost.
+
+### UI/UX
+- Clear visual hierarchy.
+- Professional clock presentation.
+- Consistent components.
+- Intuitive navigation.
+- Well-organized settings.
+- Attractive theme system.
+- Smooth interactions.
+- Responsive layouts.
+
+### Technical quality
+- No known critical bugs.
+- No unnecessary timing loops.
+- No obvious memory leaks.
+- Correct state handling.
+- Reliable storage.
+- Maintainable code.
+- Successful production build.
+
+### Accessibility
+- Keyboard navigation.
+- Accessible controls.
+- Good contrast.
+- Reduced-motion support.
+- Proper focus behaviour.
+
+### Verification
+- Tests executed.
+- Build executed.
+- Major modes tested.
+- Regressions checked.
+- Remaining limitations documented.
+
+At completion, provide:
+
+1. A summary of the improvements.
+2. A list of modified files.
+3. A list of bugs fixed.
+4. A list of UI/UX improvements.
+5. A list of architectural changes.
+6. Tests executed and their actual results.
+7. Production build status.
+8. Any remaining issues.
+9. Any recommendations that were intentionally not implemented and why.
+
+---
+
+# FINAL OBJECTIVE
+
+I want FLIPPY CLOCK to become a genuinely polished, reliable, professional application.
+
+I already have the application. I want you to take what exists, understand it deeply, identify everything that can be improved, and implement those improvements carefully.
+
+Think like a professional product development team improving an existing product.
+
+**Preserve what works. Fix what is broken. Improve what is weak. Polish what is unfinished.**
+
+Start with Stage 1: inspect and audit the complete existing application before modifying any files.

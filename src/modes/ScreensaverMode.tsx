@@ -1,5 +1,5 @@
 import { Moon, Sun, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TimepieceDisplay } from '../components/TimepieceDisplay';
 import { getClockSnapshot, msUntilNextSecond } from '../engine/timing';
 import type { Appearance, ThemeDefinition, TimeGroup } from '../types';
@@ -9,6 +9,7 @@ interface ScreensaverModeProps {
   appearance: Appearance;
   use24Hour: boolean;
   showSeconds: boolean;
+  showDate: boolean;
   flipMs: number;
   showHinge: boolean;
   customNote?: string;
@@ -26,11 +27,19 @@ const DRIFT_OFFSETS: Array<{ x: number; y: number }> = [
   { x: 6, y: -14 },
 ];
 
+type WakeLockSentinelLike = {
+  released?: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: 'release', listener: () => void) => void;
+  removeEventListener?: (type: 'release', listener: () => void) => void;
+};
+
 export function ScreensaverMode({
   theme,
   appearance,
   use24Hour,
   showSeconds,
+  showDate,
   flipMs,
   showHinge,
   customNote,
@@ -45,12 +54,28 @@ export function ScreensaverMode({
   const [driftIdx, setDriftIdx] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  // Clock tick
+  // Track whether Screensaver itself initiated fullscreen so we never exit
+  // fullscreen that the user activated externally beforehand.
+  const enteredFullscreenRef = useRef(false);
+
+  // Clock tick (skips redundant re-renders when seconds are hidden)
   useEffect(() => {
     let timeoutId: number | null = null;
     const tick = () => {
       const now = Date.now();
-      setSnapshot(getClockSnapshot(now, use24Hour));
+      const next = getClockSnapshot(now, use24Hour);
+      setSnapshot((prev) => {
+        if (
+          !showSeconds &&
+          prev.hours === next.hours &&
+          prev.minutes === next.minutes &&
+          prev.period === next.period &&
+          prev.dateLabel === next.dateLabel
+        ) {
+          return prev;
+        }
+        return next;
+      });
       timeoutId = window.setTimeout(tick, msUntilNextSecond(now) + 10);
     };
     tick();
@@ -66,55 +91,87 @@ export function ScreensaverMode({
       if (timeoutId !== null) window.clearTimeout(timeoutId);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [use24Hour]);
+  }, [use24Hour, showSeconds]);
 
-  // Enter browser fullscreen (graceful fallback if disallowed in iframe)
+  // Enter browser fullscreen ONLY if not already fullscreen; only exit what we entered
   useEffect(() => {
+    let active = true;
     const enterFs = async () => {
       try {
-        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        if (
+          !document.fullscreenElement &&
+          document.documentElement.requestFullscreen
+        ) {
           await document.documentElement.requestFullscreen();
+          if (active) {
+            enteredFullscreenRef.current = true;
+          }
         }
       } catch {
-        // Fallback: remains full-viewport inside browser window
+        enteredFullscreenRef.current = false;
       }
     };
     void enterFs();
 
     return () => {
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          void document.exitFullscreen();
+      active = false;
+      if (enteredFullscreenRef.current && document.fullscreenElement) {
+        try {
+          void document.exitFullscreen?.().catch(() => {});
+        } catch {
+          // Ignore exit errors
         }
-      } catch {
-        // Ignore exit errors
       }
+      enteredFullscreenRef.current = false;
     };
   }, []);
 
-  // Screen Wake Lock with graceful fallback
+  // Screen Wake Lock with duplicate-request guard, release listener, and safe cleanup
   useEffect(() => {
-    let sentinel: { release: () => Promise<void> } | null = null;
+    let sentinel: WakeLockSentinelLike | null = null;
+    let inFlight = false;
     let cancelled = false;
 
-    const acquire = async () => {
+    const handleRelease = () => {
+      sentinel = null;
+      if (!cancelled) setWakeLockActive(false);
+    };
+
+    const releaseCurrent = async () => {
+      if (!sentinel) return;
+      const toRelease = sentinel;
+      sentinel = null;
+      toRelease.removeEventListener?.('release', handleRelease);
       try {
-        const nav = navigator as Navigator & {
-          wakeLock?: {
-            request: (type: 'screen') => Promise<{ release: () => Promise<void> }>;
-          };
-        };
-        if (nav.wakeLock?.request) {
-          const lock = await nav.wakeLock.request('screen');
-          if (cancelled) {
-            await lock.release();
-          } else {
-            sentinel = lock;
-            setWakeLockActive(true);
-          }
-        }
+        await toRelease.release();
       } catch {
-        setWakeLockActive(false);
+        // Ignore already-released errors
+      }
+    };
+
+    const acquire = async () => {
+      if (cancelled || inFlight || sentinel) return;
+      const nav = navigator as Navigator & {
+        wakeLock?: {
+          request: (type: 'screen') => Promise<WakeLockSentinelLike>;
+        };
+      };
+      if (!nav.wakeLock?.request) return;
+
+      inFlight = true;
+      try {
+        const lock = await nav.wakeLock.request('screen');
+        if (cancelled) {
+          await lock.release().catch(() => {});
+          return;
+        }
+        sentinel = lock;
+        lock.addEventListener?.('release', handleRelease);
+        setWakeLockActive(true);
+      } catch {
+        if (!cancelled) setWakeLockActive(false);
+      } finally {
+        inFlight = false;
       }
     };
 
@@ -130,15 +187,15 @@ export function ScreensaverMode({
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', onVis);
-      if (sentinel) {
-        void sentinel.release().catch(() => {});
-      }
+      void releaseCurrent();
     };
   }, []);
 
-  // Slow anti-burn-in drift every 3 minutes
+  // Slow anti-burn-in drift every 3 minutes (skipped when prefers-reduced-motion)
   useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduced = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
     if (reduced) return;
 
     const intervalId = window.setInterval(() => {
@@ -194,14 +251,14 @@ export function ScreensaverMode({
 
   return (
     <div
-      className={`fixed inset-0 z-30 flex flex-col items-center justify-center transition-colors duration-200 ${
+      className={`fixed inset-0 z-30 flex flex-col items-center justify-center gap-5 px-4 transition-colors duration-200 ${
         idle ? 'cursor-none' : 'cursor-default'
       }`}
       style={{ backgroundColor: 'var(--bg)' }}
       onDoubleClick={onExit}
     >
       <div
-        className="transition-transform duration-[2400ms] ease-out"
+        className="flex flex-col items-center gap-4 transition-transform duration-[2400ms] ease-out"
         style={{
           transform: `translate3d(${drift.x}px, ${drift.y}px, 0)`,
         }}
@@ -222,11 +279,24 @@ export function ScreensaverMode({
             customNote,
           }}
         />
+
+        {showDate && (
+          <p
+            className="text-sm tracking-wide select-none"
+            style={{
+              fontFamily: 'var(--mono-font)',
+              color: 'var(--muted)',
+              opacity: 0.72,
+            }}
+          >
+            {snapshot.dateLabel}
+          </p>
+        )}
       </div>
 
       {/* Subtle exit hint & honest browser-fullscreen note (fades when idle) */}
       <div
-        className="fixed bottom-6 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5 text-center transition-opacity duration-500"
+        className="fixed bottom-6 left-1/2 flex w-[min(92vw,480px)] -translate-x-1/2 flex-col items-center gap-1.5 text-center transition-opacity duration-500"
         style={{
           opacity: idle ? 0 : 1,
           pointerEvents: idle ? 'none' : 'auto',
@@ -241,7 +311,7 @@ export function ScreensaverMode({
             type="button"
             onClick={onToggleAppearance}
             aria-label="Toggle light or dark appearance"
-            className="cursor-pointer rounded p-1 transition-opacity hover:opacity-80"
+            className="cursor-pointer rounded p-1.5 transition-opacity hover:opacity-80"
             style={{ color: 'var(--muted)' }}
           >
             {appearance === 'dark' ? (
@@ -254,7 +324,7 @@ export function ScreensaverMode({
             type="button"
             onClick={onExit}
             aria-label="Exit screensaver"
-            className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition-opacity hover:opacity-80"
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition-opacity hover:opacity-80"
             style={{ color: 'var(--digit)' }}
           >
             <X className="h-3.5 w-3.5" />

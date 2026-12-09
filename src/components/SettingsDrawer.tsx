@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { THEME_ORDER, THEME_REGISTRY } from '../themes/registry';
 import type {
   Appearance,
@@ -13,6 +13,7 @@ import type {
 interface SettingsDrawerProps {
   open: boolean;
   settings: AppSettings;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
   onResetDefaults: () => void;
@@ -43,6 +44,36 @@ const COLOR_FIELDS: Array<{ key: keyof CustomPalette; label: string }> = [
   { key: 'muted', label: 'Muted' },
 ];
 
+/** Authentic token swatch metadata for live visual theme previews */
+const THEME_PREVIEW_SWATCHES: Record<
+  Exclude<ThemeId, 'custom'>,
+  Record<
+    Appearance,
+    { bg: string; card: string; digit: string; accent: string; hinge: string; font: string }
+  >
+> = {
+  classic: {
+    light: { bg: '#E9E7E1', card: '#FBFAF7', digit: '#1B1A18', accent: '#D9482B', hinge: '#CFCBC1', font: "'Barlow Condensed', sans-serif" },
+    dark: { bg: '#121211', card: '#1C1B19', digit: '#E8E5DD', accent: '#D9482B', hinge: '#0B0B0A', font: "'Barlow Condensed', sans-serif" },
+  },
+  minimal: {
+    light: { bg: '#F5F5F5', card: '#FFFFFF', digit: '#121212', accent: '#121212', hinge: '#E0E0E0', font: "'IBM Plex Mono', monospace" },
+    dark: { bg: '#0E0E0E', card: '#171717', digit: '#F2F2F2', accent: '#F2F2F2', hinge: '#0A0A0A', font: "'IBM Plex Mono', monospace" },
+  },
+  cozy: {
+    light: { bg: '#F1E6D3', card: '#FBF3E4', digit: '#4A3326', accent: '#B5651D', hinge: '#E3D4BE', font: "'Fraunces', serif" },
+    dark: { bg: '#211812', card: '#2D2119', digit: '#F3E5D0', accent: '#B5651D', hinge: '#17100B', font: "'Fraunces', serif" },
+  },
+  retro: {
+    light: { bg: '#EDE4D3', card: '#DFD2BA', digit: '#2B211A', accent: '#9C7A3C', hinge: '#B8A88E', font: "'Antonio', sans-serif" },
+    dark: { bg: '#1E1712', card: '#2B211A', digit: '#F0C060', accent: '#9C7A3C', hinge: '#0D0906', font: "'Antonio', sans-serif" },
+  },
+  marathon: {
+    light: { bg: '#EDF2F5', card: '#FFFFFF', digit: '#0F1418', accent: '#5FB8A8', hinge: '#D5DFE6', font: "'Saira Condensed', sans-serif" },
+    dark: { bg: '#0F1418', card: '#1A2229', digit: '#E8EEF2', accent: '#5FB8A8', hinge: '#0B0F12', font: "'Saira Condensed', sans-serif" },
+  },
+};
+
 function isValidHex(val: string): boolean {
   return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(val.trim());
 }
@@ -59,13 +90,16 @@ function normalizeHex(val: string): string {
 export function SettingsDrawer({
   open,
   settings,
+  returnFocusRef,
   onClose,
   onUpdateSettings,
   onResetDefaults,
 }: SettingsDrawerProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
 
-  // Local hex text buffers so user can type partial hex strings smoothly
   const activePalette = settings.customTheme[settings.appearance];
   const [hexDrafts, setHexDrafts] = useState<CustomPalette>(activePalette);
 
@@ -73,8 +107,48 @@ export function SettingsDrawer({
     setHexDrafts(settings.customTheme[settings.appearance]);
   }, [settings.customTheme, settings.appearance]);
 
+  // Manage dialog focus entry, restoration, and Tab focus trap
   useEffect(() => {
-    if (!open) setConfirmReset(false);
+    if (open) {
+      wasOpenRef.current = true;
+      closeBtnRef.current?.focus();
+    } else {
+      setConfirmReset(false);
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        returnFocusRef.current?.focus();
+      }
+    }
+  }, [open, returnFocusRef]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = drawerRef.current;
+    if (!el) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const focusables = Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((node) => node.offsetParent !== null);
+
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
   const setTheme = (theme: ThemeId) =>
@@ -106,25 +180,28 @@ export function SettingsDrawer({
 
   return (
     <>
-      {/* Subtle scrim on smaller viewports to close drawer on outside click */}
       {open && (
         <div
           aria-hidden="true"
           onClick={onClose}
-          className="fixed inset-0 z-30 bg-black/15 transition-opacity"
+          className="fixed inset-0 z-30 bg-black/20 transition-opacity"
         />
       )}
 
       <aside
+        id="settings-drawer"
+        ref={drawerRef}
         role="dialog"
-        aria-label="Settings"
+        aria-modal={open ? 'true' : undefined}
+        aria-labelledby="settings-drawer-title"
         aria-hidden={!open}
-        className="fixed top-0 right-0 z-40 flex h-full w-[min(100vw,340px)] flex-col overflow-hidden transition-transform duration-200 ease-out"
+        className={`fixed top-0 right-0 z-40 flex h-full w-[min(100vw,360px)] flex-col overflow-hidden transition-[transform,visibility] duration-200 ease-out ${
+          open ? 'visible translate-x-0' : 'invisible translate-x-full'
+        }`}
         style={{
           backgroundColor: 'var(--drawer-bg)',
           color: 'var(--drawer-text)',
           borderLeft: '1px solid var(--drawer-border)',
-          transform: open ? 'translateX(0)' : 'translateX(100%)',
         }}
       >
         {/* Header */}
@@ -132,12 +209,18 @@ export function SettingsDrawer({
           className="flex items-center justify-between px-6 py-5"
           style={{ borderBottom: '1px solid var(--drawer-border)' }}
         >
-          <h2 className="text-[18px] font-semibold tracking-tight">Settings</h2>
+          <h2
+            id="settings-drawer-title"
+            className="text-[18px] font-semibold tracking-tight"
+          >
+            Settings
+          </h2>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-opacity hover:opacity-75"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md transition-opacity hover:opacity-75"
             style={{ color: 'var(--drawer-muted)' }}
           >
             <X className="h-4 w-4" />
@@ -154,7 +237,7 @@ export function SettingsDrawer({
             >
               Mode
             </h3>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <div className="grid grid-cols-3 gap-1.5">
               {MODE_LABELS.map((item) => {
                 const active = settings.mode === item.id;
                 return (
@@ -162,52 +245,21 @@ export function SettingsDrawer({
                     key={item.id}
                     type="button"
                     onClick={() => setMode(item.id)}
-                    className="cursor-pointer pb-0.5 text-[13px] font-medium transition-colors"
+                    aria-pressed={active}
+                    className="cursor-pointer rounded-md px-2 py-1.5 text-center text-[12px] font-medium transition-colors"
                     style={{
+                      backgroundColor: active
+                        ? 'var(--drawer-bg)'
+                        : 'var(--drawer-surface)',
                       color: active
                         ? 'var(--drawer-text)'
                         : 'var(--drawer-muted)',
-                      borderBottom: active
-                        ? '2px solid var(--accent)'
-                        : '2px solid transparent',
+                      border: active
+                        ? '1.5px solid var(--accent)'
+                        : '1.5px solid transparent',
                     }}
                   >
                     {item.label}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <hr style={{ borderColor: 'var(--drawer-border)' }} />
-
-          {/* THEME */}
-          <section className="space-y-2.5">
-            <h3
-              className="text-[11px] font-medium tracking-[0.08em] uppercase"
-              style={{ color: 'var(--drawer-muted)' }}
-            >
-              Theme
-            </h3>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {THEME_ORDER.map((id) => {
-                const active = settings.theme === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setTheme(id)}
-                    className="cursor-pointer pb-0.5 text-[13px] font-medium transition-colors"
-                    style={{
-                      color: active
-                        ? 'var(--drawer-text)'
-                        : 'var(--drawer-muted)',
-                      borderBottom: active
-                        ? '2px solid var(--accent)'
-                        : '2px solid transparent',
-                    }}
-                  >
-                    {THEME_REGISTRY[id].label}
                   </button>
                 );
               })}
@@ -232,7 +284,8 @@ export function SettingsDrawer({
                     key={ap}
                     type="button"
                     onClick={() => setAppearance(ap)}
-                    className="cursor-pointer pb-0.5 text-[13px] font-medium capitalize transition-colors"
+                    aria-pressed={active}
+                    className="cursor-pointer pb-1 text-[13px] font-medium capitalize transition-colors"
                     style={{
                       color: active
                         ? 'var(--drawer-text)'
@@ -243,6 +296,105 @@ export function SettingsDrawer({
                     }}
                   >
                     {ap}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <hr style={{ borderColor: 'var(--drawer-border)' }} />
+
+          {/* THEME VISUAL PREVIEWS */}
+          <section className="space-y-3">
+            <h3
+              className="text-[11px] font-medium tracking-[0.08em] uppercase"
+              style={{ color: 'var(--drawer-muted)' }}
+            >
+              Themes
+            </h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {THEME_ORDER.map((id) => {
+                const active = settings.theme === id;
+                const swatch =
+                  id === 'custom'
+                    ? {
+                        bg: settings.customTheme[settings.appearance].bg,
+                        card: settings.customTheme[settings.appearance].card,
+                        digit: settings.customTheme[settings.appearance].digit,
+                        accent:
+                          settings.customTheme[settings.appearance].accent,
+                        hinge: settings.customTheme[settings.appearance].hinge,
+                        font: settings.customTheme.font,
+                      }
+                    : THEME_PREVIEW_SWATCHES[id][settings.appearance];
+
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTheme(id)}
+                    aria-pressed={active}
+                    className="flex cursor-pointer flex-col gap-1.5 rounded-lg p-2 text-left transition-colors"
+                    style={{
+                      backgroundColor: 'var(--drawer-surface)',
+                      border: active
+                        ? '1.5px solid var(--accent)'
+                        : '1.5px solid var(--drawer-border)',
+                    }}
+                  >
+                    {/* Miniature tactile clock preview */}
+                    <div
+                      className="flex h-10 w-full items-center justify-center gap-1.5 rounded-[5px] px-2"
+                      style={{ backgroundColor: swatch.bg }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="relative flex h-7 w-7 items-center justify-center rounded-[3px] text-[13px] font-semibold tabular-nums"
+                        style={{
+                          backgroundColor: swatch.card,
+                          color: swatch.digit,
+                          fontFamily: swatch.font,
+                        }}
+                      >
+                        12
+                        <span
+                          className="absolute inset-x-0 top-1/2 h-px"
+                          style={{ backgroundColor: swatch.hinge }}
+                        />
+                      </span>
+                      <span
+                        className="relative flex h-7 w-7 items-center justify-center rounded-[3px] text-[13px] font-semibold tabular-nums"
+                        style={{
+                          backgroundColor: swatch.card,
+                          color: swatch.digit,
+                          fontFamily: swatch.font,
+                        }}
+                      >
+                        00
+                        <span
+                          className="absolute inset-x-0 top-1/2 h-px"
+                          style={{ backgroundColor: swatch.hinge }}
+                        />
+                      </span>
+                    </div>
+
+                    <div className="flex w-full items-center justify-between px-0.5">
+                      <span
+                        className="text-xs font-medium"
+                        style={{
+                          color: active
+                            ? 'var(--drawer-text)'
+                            : 'var(--drawer-muted)',
+                        }}
+                      >
+                        {THEME_REGISTRY[id].label}
+                      </span>
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: swatch.accent }}
+                        aria-hidden="true"
+                      />
+                    </div>
                   </button>
                 );
               })}
@@ -291,6 +443,12 @@ export function SettingsDrawer({
 
           {/* MOTION & SOUND */}
           <section className="space-y-4">
+            <h3
+              className="text-[11px] font-medium tracking-[0.08em] uppercase"
+              style={{ color: 'var(--drawer-muted)' }}
+            >
+              Animation &amp; sound
+            </h3>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[13px]">
                 <label htmlFor="flip-speed-slider">Flip speed</label>
@@ -475,7 +633,7 @@ export function SettingsDrawer({
                 max={240}
                 value={settings.marathonConfig.breakReminderMinutes}
                 onChange={(e) => {
-                  const v = Math.max(0, Number(e.target.value) || 0);
+                  const v = Math.max(0, Math.min(240, Number(e.target.value) || 0));
                   onUpdateSettings((p) => ({
                     ...p,
                     marathonConfig: {
@@ -492,7 +650,7 @@ export function SettingsDrawer({
               />
             </div>
             <p className="text-[11px]" style={{ color: 'var(--drawer-muted)' }}>
-              Set to 0 to turn off break reminders. Chimes play only when Sound is on.
+              Set to 0 to disable reminders. Audio chimes require Sound to be enabled.
             </p>
           </section>
 
@@ -512,12 +670,11 @@ export function SettingsDrawer({
                   className="text-[11px]"
                   style={{ color: 'var(--drawer-muted)' }}
                 >
-                  Editing switches to Custom
+                  Edits switch to Custom
                 </span>
               )}
             </div>
 
-            {/* 6 Color pickers with synced hex inputs */}
             <div className="grid grid-cols-2 gap-3">
               {COLOR_FIELDS.map(({ key, label }) => {
                 const draft = hexDrafts[key];
@@ -573,7 +730,6 @@ export function SettingsDrawer({
               })}
             </div>
 
-            {/* Font dropdown */}
             <div className="flex items-center justify-between gap-3">
               <label
                 htmlFor="custom-font"
@@ -610,7 +766,6 @@ export function SettingsDrawer({
               </select>
             </div>
 
-            {/* Radius & Scale sliders */}
             <div className="space-y-3">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[13px]">
@@ -683,7 +838,6 @@ export function SettingsDrawer({
               </div>
             </div>
 
-            {/* Custom Text & Display flags */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <label
@@ -817,7 +971,7 @@ export function SettingsDrawer({
                       onResetDefaults();
                       setConfirmReset(false);
                     }}
-                    className="flex-1 cursor-pointer rounded px-2.5 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
+                    className="flex-1 cursor-pointer rounded px-2.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
                     style={{
                       backgroundColor: 'var(--accent)',
                       color: 'var(--on-accent)',
@@ -872,7 +1026,7 @@ function InlineFlagButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="cursor-pointer pb-0.5 text-[13px] font-medium transition-colors"
+      className="cursor-pointer pb-1 text-[13px] font-medium transition-colors"
       style={{
         color: active ? 'var(--drawer-text)' : 'var(--drawer-muted)',
         borderBottom: active
